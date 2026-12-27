@@ -1,0 +1,96 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brush · 线稿清理对照</title>
+<style>
+body{margin:2vw;background:#f1f3f6;color:#1a273d;font:15px/1.65 system-ui;font-variant-numeric:tabular-nums}
+header,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}h2{margin:0 auto 0 0}select,button{background:white;border:1px solid #cdd4df;border-radius:7px;padding:7px;font:inherit;color:inherit;max-width:100%}
+#cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}article,section{background:white;border-radius:12px;overflow:hidden}
+nav{margin:10px;min-height:44px;justify-content:space-between}.frame{aspect-ratio:1;overflow:hidden;touch-action:none;cursor:grab}
+img,canvas{display:block;width:100%;height:100%;object-fit:contain;transform-origin:0 0}small{display:block;margin:10px;color:#546481}
+section{padding:12px;overflow:auto}table{width:100%;white-space:nowrap;text-align:right;border-collapse:collapse}td,th{padding:6px 10px;border-bottom:1px solid #edf0f5}td:first-child,th:first-child{text-align:left}tr.active{background:#e2f6f0}tbody tr:hover{background:#eef5fe;cursor:pointer}a{color:#08715e}pre{max-height:35vh;overflow:auto}details{margin-top:14px}
+@media(max-width:1190px){#cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:610px){#cards{grid-template-columns:1fr}nav{min-height:0}}
+</style>
+<header><h2>线稿清理 · B6A</h2><button id="prev">上一张</button><select id="sample"></select><button id="next">下一张</button><button id="reset">复位</button><b id="scale"></b><label><input type="checkbox" id="diff">相邻版本差异</label></header>
+<div id="cards">
+<article><nav>原始插画<a id="source" target="_blank" rel="noopener">来源 ↗</a></nav><div class="frame"><img id="original" draggable="false"></div><small>滚轮同步缩放 · 拖动平移 · 双击复位</small></article>
+<article><nav><select id="a"></select><a id="da">下载</a></nav><div class="frame"><canvas id="left" data-kind="a"></canvas><span></span></div><small id="ma"></small></article>
+<article><nav><select id="c"></select><a id="dc">下载</a></nav><div class="frame"><canvas id="middle" data-kind="c"></canvas><span></span></div><small id="mc"></small></article>
+<article><nav><select id="b"></select><a id="db">下载</a></nav><div class="frame"><canvas id="right" data-kind="b"></canvas><span></span></div><small id="mb"></small></article>
+</div>
+<section>
+<b>当前样例</b>　点击表格切换右图。差异模式将每幅 Brush 与前一幅 Brush 比较，<b style="color:#df3440">红色</b>表示删减，<b style="color:#1470d0">蓝色</b>表示新增，包含位置与粗细变化。
+<table><thead><tr><th>版本</th><th>笔画</th><th>短于 5 px</th><th>字节</th><th>Token</th><th>较 V0 节省</th><th>长线覆盖</th><th>脸部覆盖</th><th>脸部均宽 px</th></tr></thead><tbody id="rows"></tbody></table>
+<small>V1–V5 均手工框选脸部保护。V3 在 VMV 前抑制密集纹理和浅线，再应用 V2。V4 进一步删减短细线。V5 还删减邻近重复线和部分极短连接。覆盖率衡量 V0 中心线采样点在 1.5 px 内找到新线的比例，长线 ≥ 30 px。它不能判断语义或画质。Token 使用 o200k_base。</small>
+<details><summary>右图 Brush 源码</summary><pre id="code"></pre></details>
+</section>
+<script>
+const $=id=>document.getElementById(id),data=/*DATA*/;
+let x=0,y=0,zoom=1;
+/*ENGINE*/
+const names=['V0 原版','V1 碎点清理','V2 弱重复线清理','V3 纹理与浅线抑制','V4 强力精简','V5 超强精简'];
+data.forEach((d,i)=>$('sample').add(new Option((i+1)+"/"+data.length+" · "+d.title,i)));
+for(const id of ['a','c','b'])names.forEach((n,i)=>$(id).add(new Option(n,i)));
+$('a').value=3;$('c').value=4;$('b').value=5;
+const pct=v=>(100*v).toFixed(1)+'%';
+function show(){
+ const d=data[$('sample').value];
+ $('original').src=d.image;$('source').href=d.url;
+ for(const id of ['a','c','b']){
+  const i=$(id).value,m=d.metrics[i],link=$('d'+id);
+  loadLayer(id,d.code[i]);
+  $('m'+id).textContent=m.strokes+' 笔 · '+(m.bytes/1024).toFixed(1)+' KiB · '+m.tokens+' tokens';
+  link.download=d.id+'-V'+i+'.brush';link.href='data:text/plain;charset=utf-8,'+encodeURIComponent(d.code[i]);
+ }
+ $('code').textContent=d.code[$('b').value];
+ $('rows').replaceChildren(...d.metrics.map((m,i)=>{
+  const row=document.createElement('tr');
+  if(i==$('b').value)row.className='active';
+  row.onclick=()=>{$('b').value=i;show()};
+  for(const v of [names[i],m.strokes,m.short,m.bytes,m.tokens,pct(1-m.tokens/d.metrics[0].tokens),...m.coverage.slice(0,2).map(pct),m.faceWidth])row.insertCell().textContent=v;
+  return row;
+ }));
+}
+function difference(a,b){
+ const s=b.width;
+ let ref=a;
+ if(a.width!==s){
+  ref=document.createElement('canvas');ref.width=ref.height=s;
+  ref.getContext('2d').drawImage(a,0,0,s,s);
+ }
+ const ctx=b.getContext('2d'),p=ctx.getImageData(0,0,s,s),q=ref.getContext('2d').getImageData(0,0,s,s).data;
+ for(let i=0;i<q.length;i+=4){
+  const l=q[i],r=p.data[i];
+  p.data[i]=r;p.data[i+1]=Math.min(l,r)+.22*Math.max(l-r,0);p.data[i+2]=l;
+ }
+ ctx.putImageData(p,0,0);
+}
+new MutationObserver(()=>{
+ if(!$('diff').checked)return;
+ difference($('middle'),$('right'));
+ difference($('left'),$('middle'));
+}).observe($('right'),{attributes:true,attributeFilter:['data-painted']});
+function paint(){
+ x=Math.max(1-zoom,Math.min(x,0));y=Math.max(1-zoom,Math.min(y,0));
+ $('original').style.transform='translate('+100*x+'%,'+100*y+'%) scale('+zoom+')';
+ $('scale').textContent=zoom.toFixed(1)+'×';requestPaint();
+}
+function reset(){zoom=1;x=y=0;paint()}
+for(const f of document.querySelectorAll('.frame')){
+ f.onwheel=e=>{
+  e.preventDefault();const r=f.getBoundingClientRect(),u=(e.clientX-r.left)/r.width,v=(e.clientY-r.top)/r.width;
+  const z=Math.max(1,Math.min(MAX_ZOOM,zoom*Math.exp(-e.deltaY*.002)));
+  x=u-(u-x)*z/zoom;y=v-(v-y)*z/zoom;zoom=z;paint()
+ };
+ f.onpointerdown=e=>f.setPointerCapture(e.pointerId);
+ f.onpointermove=e=>{if(f.hasPointerCapture(e.pointerId)){x+=e.movementX/f.clientWidth;y+=e.movementY/f.clientWidth;paint()}};
+ f.ondblclick=reset;
+}
+function step(delta){
+ const menu=$('sample');
+ menu.selectedIndex=(menu.selectedIndex+delta+data.length)%data.length;
+ menu.onchange();
+}
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+$('c').onchange=$('a').onchange=$('b').onchange=show;$('diff').onchange=paint;$('reset').onclick=reset;
+$('sample').onchange=()=>{reset();show()};reset();show()
+</script></html>

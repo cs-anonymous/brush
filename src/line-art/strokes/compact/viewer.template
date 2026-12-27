@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>B3 · 笔触实验室</title
+  ><style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #efeee9;
+      color: #182e35;
+      margin: 0;
+      font: 15px/1.6 system-ui;
+    }
+    main {
+      max-width: 1380px;
+      margin: auto;
+      padding: 2vw;
+    }
+    header,
+    section {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    header {
+      margin-bottom: 16px;
+    }
+    h1 {
+      font-size: 22px;
+      margin: 0 auto 0 0;
+    }
+    button,
+    select,
+    input,
+    textarea {
+      font: inherit;
+      border: 1px solid #ccd2ce;
+      color: inherit;
+      border-radius: 6px;
+      background: white;
+      padding: 5px 9px;
+    }
+    input {
+      width: 80px;
+    }
+    input[type="checkbox"] {
+      width: auto;
+      accent-color: #006855;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button:hover,
+    select:hover {
+      border-color: #006855;
+    }
+    #save {
+      background: #006855;
+      color: white;
+    }
+    article {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 348px;
+      gap: 14px;
+      align-items: start;
+    }
+    aside,
+    canvas {
+      background: white;
+      border-radius: 12px;
+      width: 100%;
+    }
+    canvas {
+      cursor: crosshair;
+      display: block;
+    }
+    aside {
+      padding: 18px;
+    }
+    small {
+      color: #48636b;
+      display: block;
+    }
+    #stats {
+      font-size: 18px;
+      font-weight: 600;
+      color: #006855;
+      margin-bottom: 14px;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid #e0e5e4;
+      margin: 14px 0;
+    }
+    #graph {
+      touch-action: none;
+      background: #f5f7f5;
+      margin: 10px 0;
+    }
+    textarea {
+      font: 13px/1.5 monospace;
+      width: 100%;
+      resize: vertical;
+    }
+    #err {
+      color: #b23c1a;
+    }
+    #geo {
+      max-height: 88px;
+      overflow: auto;
+      font: 13px/1.45 monospace;
+      word-break: break-all;
+    }
+    @media (max-width: 850px) {
+      article {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <h1>B3　笔触实验室</h1>
+      <select id="pick" aria-label="作品"></select
+      ><select id="mode" aria-label="压缩档">
+        <option value="smooth">平滑</option>
+        <option value="fine">精细</option></select
+      ><button id="fit">恢复全图</button><button id="save">下载 .brush</button>
+    </header>
+    <article>
+      <canvas id="sheet" width="1920" height="1920"></canvas>
+      <aside>
+        <small>当前画谱</small>
+        <div id="stats"></div>
+        <section>
+          第 <input id="idx" min="1" type="number" aria-label="笔号" /> 笔
+          <button id="select">选中</button><button id="clear">取消</button>
+        </section>
+        <section>
+          <label><input type="checkbox" id="solo" />只看此笔</label
+          ><label><input type="checkbox" id="show" checked />显示几何点</label>
+        </section>
+        <small
+          >点选画面上的线条，滚轮缩放。橙色为选中笔画，蓝色为几何点。</small
+        >
+        <hr />
+        <b id="count"></b><canvas id="graph" width="620" height="276"></canvas>
+        <small
+          >横轴为沿笔画行进的比例，纵轴为线宽。拖动绿色节点改变粗细，点击空白添加，右键移除内部节点。</small
+        >
+        <p>W　线宽曲线</p>
+        <textarea id="w" rows="3" aria-label="线宽曲线"></textarea>
+        <section>
+          <button id="apply">应用 W</button><button id="reset">还原此笔</button>
+        </section>
+        <small id="err"></small>
+        <p>G　几何路径</p>
+        <div id="geo"></div>
+        <hr />
+        <small
+          >W 的首尾数字对应起笔、收笔，中间用 百分比:宽度。8 单位等于 1
+          像素。修改仅在本页保留，刷新前请下载。</small
+        >
+      </aside>
+    </article>
+  </main>
+  <script>
+    const sources = __DATA__;
+    const $ = (id) => document.getElementById(id),
+      cv = $("sheet"),
+      ctx = cv.getContext("2d"),
+      graph = $("graph"),
+      gc = graph.getContext("2d");
+    const clamp = (v, a, b) => Math.max(a, Math.min(v, b)),
+      dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    for (const [k, e] of Object.entries(sources))
+      $("pick").add(new Option(e.title, k));
+    $("pick").value = "8676015";
+    let zoom = 1,
+      ox = 0,
+      oy = 0,
+      rows,
+      index = 240,
+      maxW = 16,
+      drag = -1;
+    const edits = new Map();
+    const hasB4 = !!sources["8676015"].b4;
+    const hasB5 = !!sources["8676015"].b5;
+    if (hasB5) {
+      document.title = "B5 · 笔触实验室";
+      document.querySelector("h1").textContent = "B5　笔触实验室";
+      $("mode").replaceChildren(
+        new Option("B5 · 加号连写", "b5"),
+        new Option("B4 · 点号对照", "b4"),
+      );
+      index = 52;
+      $("geo").insertAdjacentHTML(
+        "afterend",
+        '<details><summary>展开位移（Δx, Δy）</summary><small id="steps"></small></details><small>B5 每个 + 增加 26，最多两个。大写向左或向上，小写向右或向下，_ 为零。每格 0.25 像素。</small>',
+      );
+    } else if (hasB4) {
+      document.title = "B4 · 笔触实验室";
+      document.querySelector("h1").textContent = "B4　笔触实验室";
+      $("mode").replaceChildren(
+        new Option("B4 · 稀疏宽度", "b4"),
+        new Option("B3 · 原宽度", "smooth"),
+      );
+      $("mode").value = "b4";
+      index = 52;
+      $("graph").insertAdjacentHTML(
+        "beforebegin",
+        "<small>灰线为 B3 原宽度，绿线为当前宽度</small>",
+      );
+      $("geo").insertAdjacentHTML(
+        "afterend",
+        "<small>每组为一对位移。点数表示后面多读几位字母，大小写区分负正，_ 为零。</small>",
+      );
+    }
+    function b4Path(g) {
+      const [start, ...moves] = g.split(" ");
+      const a = [start.split(",").map((x) => x / 4)];
+      for (const move of moves) {
+        let i = 0;
+        function read() {
+          let n = 1;
+          while (move[i] === ".") {
+            i++;
+            n++;
+          }
+          const word = move.slice(i, i + n);
+          i += n;
+          if (word === "_") return 0;
+          if (word.length !== n || !/^([a-z]+|[A-Z]+)$/.test(word))
+            throw Error("Invalid segment");
+          let x = 0;
+          for (const c of word.toLowerCase()) x = x * 26 + c.charCodeAt(0) - 96;
+          return word === word.toLowerCase() ? x : -x;
+        }
+        const [x, y] = a.at(-1);
+        a.push([x + read() / 4, y + read() / 4]);
+        if (i !== move.length) throw Error("Invalid pair");
+      }
+      return a;
+    }
+    function b5Path(g) {
+      const m = /^(-?\d+),(-?\d+)/.exec(g);
+      const a = [[Number(m[1]) / 4, Number(m[2]) / 4]];
+      const part = /_|\+{0,2}[a-zA-Z]/y;
+      part.lastIndex = m[0].length;
+      function read() {
+        const found = part.exec(g);
+        if (!found) throw Error("Invalid B5 pair");
+        const token = found[0],
+          c = token.at(-1);
+        if (c === "_") return 0;
+        return (
+          (26 * (token.length - 1) + c.toLowerCase().charCodeAt(0) - 96) *
+          (c === c.toLowerCase() ? 1 : -1)
+        );
+      }
+      while (part.lastIndex < g.length) {
+        const [x, y] = a.at(-1),
+          dx = read(),
+          dy = read(),
+          d = dx * dx + dy * dy;
+        if (!d || d > 78 * 78) throw Error("Invalid B5 distance");
+        a.push([x + dx / 4, y + dy / 4]);
+      }
+      return a;
+    }
+    function path(g) {
+      if ($("mode").value === "b5") return b5Path(g);
+      if ($("mode").value === "b4") return b4Path(g);
+      const [start, tail = ""] = g.split(" "),
+        a = [start.split(",").map((x) => x / 4)];
+      const delta = (tail.match(/[a-zA-Z_]|[+-]\d+/g) || []).map((x) =>
+        x === "_"
+          ? 0
+          : x.length > 1
+            ? Number(x)
+            : (x.toLowerCase().charCodeAt(0) - 96) *
+              (x === x.toLowerCase() ? 1 : -1),
+      );
+      for (let i = 0; i < delta.length; i += 2) {
+        let [x, y] = a.at(-1);
+        a.push([x + delta[i] / 4, y + delta[i + 1] / 4]);
+      }
+      return a;
+    }
+    function spline(a) {
+      if (a.length === 1) return [[...a[0], 0]];
+      const h = a.slice(1).map((v, i) => dist(v, a[i])),
+        n = a.length;
+      // Solve the natural spline's tridiagonal system for each axis.
+      const second = [0, 1].map((k) => {
+        let m = Array(n).fill(0),
+          c = [0];
+        for (let i = 1; i < n - 1; i++) {
+          const l = h[i - 1],
+            r = h[i],
+            den = 2 * (l + r) - l * c[i - 1];
+          c[i] = r / den;
+          m[i] =
+            (6 * ((a[i + 1][k] - a[i][k]) / r - (a[i][k] - a[i - 1][k]) / l) -
+              l * m[i - 1]) /
+            den;
+        }
+        for (let i = n - 2; i > 0; i--) m[i] -= c[i] * m[i + 1];
+        return m;
+      });
+      let p = [[...a[0], 0]],
+        length = 0;
+      for (let i = 0; i < n - 1; i++) {
+        const steps = Math.max(3, Math.ceil(h[i] / 0.7));
+        for (let j = 1; j <= steps; j++) {
+          const t = j / steps,
+            u = 1 - t;
+          const q = second.map(
+            (m, k) =>
+              u * a[i][k] +
+              t * a[i + 1][k] +
+              (h[i] ** 2 / 6) * ((u ** 3 - u) * m[i] + (t ** 3 - t) * m[i + 1]),
+          );
+          length += dist(q, p.at(-1));
+          p.push([...q, length]);
+        }
+      }
+      for (const q of p) q[2] = (q[2] / length) * 100;
+      return p;
+    }
+    function parse(s) {
+      const words = s.trim().split(/[\s,]+/);
+      return words.map((word, i) => {
+        const end = i === 0 || i === words.length - 1;
+        if (!(end ? /^\d+$/ : /^\d+:\d+$/).test(word))
+          throw Error("请检查 W 格式");
+        const [x, y] = end
+          ? [i ? 100 : 0, Number(word)]
+          : word.split(":").map(Number);
+        if (
+          y < 1 ||
+          y > 512 ||
+          (!end && (x < 1 || x > 99 || (x <= parseInt(words[i - 1]) && i > 1)))
+        )
+          throw Error("位置应递增，宽度为 1 至 512");
+        return [x, y];
+      });
+    }
+    function widthFn(a) {
+      if (a.length === 1) return () => a[0][1];
+      const h = a.slice(1).map((v, i) => v[0] - a[i][0]),
+        d = h.map((v, i) => (a[i + 1][1] - a[i][1]) / v);
+      function edge(l, r, x, y) {
+        if (r === undefined) return x;
+        const t = ((2 * l + r) * x - l * y) / (l + r);
+        return x * t <= 0 ? 0 : Math.abs(t) > 3 * Math.abs(x) ? 3 * x : t;
+      }
+      const m = a.map((v, i) => {
+        if (!i) return edge(h[0], h[1], d[0], d[1]);
+        if (i === d.length) return edge(h.at(-1), h.at(-2), d.at(-1), d.at(-2));
+        const b = 2 * h[i] + h[i - 1],
+          c = h[i] + 2 * h[i - 1];
+        return d[i - 1] * d[i] <= 0 ? 0 : (b + c) / (b / d[i - 1] + c / d[i]);
+      });
+      return (x) => {
+        let i = 0;
+        while (i < d.length - 1 && x > a[i + 1][0]) i++;
+        const t = (x - a[i][0]) / h[i],
+          u = 1 - t;
+        return (
+          (1 + 2 * t) * u * u * a[i][1] +
+          (1 + 2 * u) * t * t * a[i + 1][1] +
+          h[i] * t * u * (u * m[i] - t * m[i + 1])
+        );
+      };
+    }
+    function encode(a) {
+      return a
+        .map(([x, y], i) => (i && i < a.length - 1 ? x + ":" + y : y))
+        .join($("mode").value === "b5" ? "," : " ");
+    }
+    function text() {
+      return (
+        ($("mode").value === "b5"
+          ? "!!B5\t960\t4\t8"
+          : ($("mode").value === "b4" ? "!!B4" : "!!B3") + " 960 4 8") +
+        "\n**W\t**G\n" +
+        rows.map((r) => encode(r.w) + "\t" + r.g).join("\n") +
+        "\n"
+      );
+    }
+    function load() {
+      const k = $("pick").value,
+        mode = $("mode").value,
+        key = k + mode;
+      const ref =
+        hasB4 && !hasB5 ? sources[k].smooth.trim().split("\n").slice(2) : null;
+      if (!edits.has(key))
+        edits.set(
+          key,
+          sources[k][mode]
+            .trim()
+            .split("\n")
+            .slice(2)
+            .map((line, i) => {
+              const [s, g] = line.split("\t"),
+                a = path(g);
+              return {
+                g,
+                a,
+                p: spline(a),
+                initial: s,
+                w: parse(s),
+                ref: ref ? parse(ref[i].split("\t")[0]) : [],
+              };
+            }),
+        );
+      rows = edits.get(key);
+      $("idx").max = rows.length;
+      choose(clamp(index, 0, rows.length - 1));
+    }
+    function draw() {
+      ctx.setTransform(2, 0, 0, 2, 0, 0);
+      ctx.clearRect(0, 0, 960, 960);
+      ctx.setTransform(
+        2 * zoom,
+        0,
+        0,
+        2 * zoom,
+        -2 * zoom * ox,
+        -2 * zoom * oy,
+      );
+      ctx.lineCap = "round";
+      function paint(r, selected) {
+        const w = widthFn(r.w);
+        ctx.strokeStyle = selected ? "#cb501b" : "#111";
+        const p = r.p;
+        for (let j = 0; j < Math.max(p.length - 1, 1); j++) {
+          const a = p[j],
+            b = p[j + 1] || a;
+          ctx.lineWidth = w((a[2] + b[2]) / 2) / 8;
+          ctx.beginPath();
+          ctx.moveTo(a[0], a[1]);
+          ctx.lineTo(b[0], b[1]);
+          ctx.stroke();
+        }
+      }
+      if (!$("solo").checked)
+        rows.forEach((r, i) => {
+          if (i !== index) paint(r, false);
+        });
+      if (rows[index]) {
+        const r = rows[index];
+        paint(r, true);
+        if ($("show").checked)
+          for (const [x, y] of r.a) {
+            ctx.beginPath();
+            ctx.fillStyle = "#1a76a5";
+            ctx.arc(x, y, 2.1 / zoom, 0, Math.PI * 2);
+            ctx.fill();
+          }
+      }
+      $("stats").textContent =
+        rows.length +
+        " 笔 · " +
+        rows.reduce((s, r) => s + r.a.length, 0) +
+        " 点 · " +
+        (text().length / 1000).toFixed(1) +
+        " KB";
+    }
+    function plot() {
+      gc.setTransform(2, 0, 0, 2, 0, 0);
+      gc.clearRect(0, 0, 310, 138);
+      const r = rows[index];
+      if (!r) return;
+      const fn = widthFn(r.w);
+      gc.font = "11px system-ui";
+      gc.fillStyle = "#395e56";
+      gc.strokeStyle = "#d2dfda";
+      gc.lineWidth = 1;
+      for (const v of [0, 0.5, 1]) {
+        gc.beginPath();
+        gc.moveTo(24, 112 - v * 94);
+        gc.lineTo(294, 112 - v * 94);
+        gc.stroke();
+        gc.fillText(String((v * maxW) / 8), 3, 115 - v * 94);
+        gc.fillText(v * 100 + "%", 19 + v * 266, 129);
+      }
+      if (r.ref.length) {
+        const old = widthFn(r.ref);
+        gc.beginPath();
+        for (let x = 0; x <= 270; x++)
+          gc.lineTo(24 + x, 112 - (94 * old(x / 2.7)) / maxW);
+        gc.lineWidth = 1.5;
+        gc.strokeStyle = "#929995";
+        gc.stroke();
+      }
+      gc.beginPath();
+      for (let x = 0; x <= 270; x++)
+        gc.lineTo(24 + x, 112 - (94 * fn(x / 2.7)) / maxW);
+      gc.strokeStyle = "#08725e";
+      gc.lineWidth = 2;
+      gc.stroke();
+      gc.fillStyle = "#006855";
+      for (let [x, y] of r.w) {
+        gc.beginPath();
+        gc.arc(24 + x * 2.7, 112 - (y * 94) / maxW, 4, 0, 2 * Math.PI);
+        gc.fill();
+      }
+      $("w").value = encode(r.w);
+      $("count").textContent =
+        r.a.length + " 个几何点 · " + r.w.length + " 个宽度值";
+    }
+    function choose(i) {
+      index = i;
+      const r = rows[i];
+      $("err").textContent = "";
+      if (!r) {
+        $("solo").checked = false;
+        $("w").value = "";
+        $("geo").textContent = "";
+        if (hasB5) $("steps").textContent = "";
+        $("count").textContent = "请点选笔画";
+      } else {
+        $("idx").value = i + 1;
+        $("geo").textContent = r.g;
+        if (hasB5)
+          $("steps").textContent =
+            r.a
+              .slice(1)
+              .map(
+                ([x, y], i) =>
+                  "(" + (x - r.a[i][0]) * 4 + ", " + (y - r.a[i][1]) * 4 + ")",
+              )
+              .join("  ") || "单点";
+        maxW = Math.max(
+          16,
+          Math.ceil(Math.max(...r.w.concat(r.ref).map((v) => v[1])) / 8) * 8 +
+            8,
+        );
+      }
+      for (let id of ["solo", "apply", "reset", "w"]) $(id).disabled = !r;
+      plot();
+      draw();
+    }
+    function screen(e) {
+      let b = cv.getBoundingClientRect();
+      return [
+        ((e.clientX - b.left) * 960) / b.width / zoom + ox,
+        ((e.clientY - b.top) * 960) / b.height / zoom + oy,
+      ];
+    }
+    cv.onclick = (e) => {
+      const [x, y] = screen(e);
+      let best = 10 / zoom,
+        id = -1;
+      rows.forEach((r, i) => {
+        if ($("solo").checked && i !== index) return;
+        for (let [u, v] of r.p) {
+          let d = Math.hypot(x - u, y - v);
+          if (d < best) {
+            best = d;
+            id = i;
+          }
+        }
+      });
+      choose(id);
+    };
+    cv.onwheel = (e) => {
+      e.preventDefault();
+      const [x, y] = screen(e),
+        z = clamp(zoom * (e.deltaY < 0 ? 1.25 : 0.8), 1, 8);
+      ox = clamp(x - ((x - ox) * zoom) / z, 0, 960 - 960 / z);
+      oy = clamp(y - ((y - oy) * zoom) / z, 0, 960 - 960 / z);
+      zoom = z;
+      draw();
+    };
+    function coord(e) {
+      const b = graph.getBoundingClientRect(),
+        x = ((e.clientX - b.left) * 310) / b.width,
+        y = ((e.clientY - b.top) * 138) / b.height;
+      return [
+        clamp(Math.round((x - 24) / 2.7), 0, 100),
+        clamp(Math.round(((112 - y) * maxW) / 94), 1, Math.min(512, maxW)),
+      ];
+    }
+    graph.onpointerdown = (e) => {
+      const r = rows[index];
+      if (!r || e.button !== 0) return;
+      const [x, y] = coord(e),
+        a = r.w;
+      drag = a.findIndex(
+        ([t, w]) => Math.abs(x - t) <= 2 && Math.abs(y - w) < maxW * 0.1,
+      );
+      if (drag < 0 && r.a.length > 1) {
+        if (a.length === 1) a.push([100, a[0][1]]);
+        if (!a.some((v) => v[0] === x)) a.push([x, y]);
+        a.sort((a, b) => a[0] - b[0]);
+        drag = a.findIndex((v) => v[0] === x);
+      }
+      graph.setPointerCapture(e.pointerId);
+      graph.onpointermove(e);
+    };
+    graph.onpointermove = (e) => {
+      if (drag < 0) return;
+      const a = rows[index].w,
+        [x, y] = coord(e);
+      if (drag > 0 && drag < a.length - 1)
+        a[drag][0] = clamp(x, a[drag - 1][0] + 1, a[drag + 1][0] - 1);
+      a[drag][1] = y;
+      plot();
+      draw();
+    };
+    graph.onlostpointercapture = () => (drag = -1);
+    graph.oncontextmenu = (e) => {
+      e.preventDefault();
+      const r = rows[index];
+      if (!r) return;
+      const [x] = coord(e),
+        i = r.w.findIndex((v) => Math.abs(v[0] - x) < 2);
+      if (i > 0 && i < r.w.length - 1) {
+        r.w.splice(i, 1);
+        choose(index);
+      }
+    };
+    $("apply").onclick = () => {
+      try {
+        const a = parse($("w").value);
+        if (rows[index].p.length === 1 && a.length > 1)
+          throw Error("单点只能用恒宽");
+        rows[index].w = a;
+        choose(index);
+      } catch (err) {
+        $("err").textContent = err.message;
+      }
+    };
+    $("reset").onclick = () => {
+      rows[index].w = parse(rows[index].initial);
+      choose(index);
+    };
+    $("clear").onclick = () => choose(-1);
+    $("select").onclick = () => {
+      if (rows[$("idx").value - 1]) choose($("idx").value - 1);
+    };
+    $("fit").onclick = () => {
+      zoom = 1;
+      ox = oy = 0;
+      draw();
+    };
+    $("pick").onchange = () => {
+      zoom = 1;
+      ox = oy = 0;
+      index = 0;
+      load();
+    };
+    $("mode").onchange = load;
+    $("show").onchange = draw;
+    $("solo").onchange = draw;
+    $("save").onclick = () => {
+      const a = document.createElement("a");
+      a.download = $("pick").value + "-" + $("mode").value + ".brush";
+      a.href = URL.createObjectURL(new Blob([text()], { type: "text/plain" }));
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    };
+    load();
+  </script>
+</html>

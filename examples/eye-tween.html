@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brush · 眨眼补间</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f3ee;color:#222838;font:15px/1.65 system-ui,sans-serif}main{max-width:880px;margin:4vh auto;padding:20px}header,.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{justify-content:space-between}h1{font-size:24px;margin:0}small,output{font:13px monospace;color:#586073}
+section{border:1px solid #dcdad2;background:white;border-radius:18px;overflow:hidden;margin:18px 0}
+svg{display:block;width:100%;background:#fff2e6}footer{padding:18px}input{accent-color:#09766e}input[type=range]{flex:1;min-width:90px}
+button{font:inherit;border:0;padding:6px 16px;border-radius:8px;background:#135953;color:white;cursor:pointer}
+label{cursor:pointer;white-space:nowrap}.layers{border-top:1px solid #eee;margin-top:16px;padding-top:14px;justify-content:space-around}
+p{color:#535a69}svg .ink{fill:#292338}svg .fine{fill:none;stroke:#443040;stroke-linecap:round}
+</style>
+<main><header><h1>眨眼 · 四层补间</h1><small>BRUSH / 01 &nbsp; SVG</small></header>
+<section>
+<svg viewBox="0 0 640 334" role="img" aria-label="由矢量曲线、色块与渐变绘制的眼睛">
+<defs>
+<clipPath id="opening"><path id="aperture"/></clipPath>
+<clipPath id="disc"><circle cx="319" cy="173" r="85"/></clipPath>
+<radialGradient id="soft"><stop stop-color="#533358" stop-opacity=".45"/><stop offset="1" stop-color="#533358" stop-opacity="0"/></radialGradient>
+</defs>
+<g clip-path="url(#opening)">
+ <g id="flat"><rect width="640" height="334" fill="#fffdf9"/>
+ <circle cx="319" cy="173" r="85" fill="#197982"/>
+ <path id="tint" d="M244 187 Q309 238 394 183 Q380 249 319 251 Q261 248 244 187" fill="#54c7b9"/>
+ <ellipse cx="319" cy="168" rx="37" ry="56" fill="#19334c"/></g>
+ <g id="shadow"><path id="cast" fill="#382e57" opacity=".29"/>
+ <g clip-path="url(#disc)"><ellipse id="shade" cx="318" cy="122" rx="110" ry="78" fill="url(#soft)"/></g></g>
+ <g id="light" clip-path="url(#disc)" fill="white">
+ <g id="glint"><ellipse cx="277" cy="142" rx="22" ry="16" transform="rotate(-33 277 142)"/>
+ <circle cx="303" cy="121" r="6"/><circle cx="362" cy="180" r="9"/></g>
+ <path d="M274 211 Q296 231 321 232 Q287 238 274 211" fill="#edffe7"/></g>
+ <g class="fine" stroke-width="5" id="irisLine"><circle cx="319" cy="173" r="85"/></g>
+</g>
+<g id="line" class="ink">
+ <path d="M143 83 Q283 -14 496 70 Q286 13 143 83" fill="#735055"/>
+ <path id="crease" class="fine" stroke-width="3" opacity=".54"/>
+ <path d="M123 186 C220 288 409 284 516 159 C412 292 213 295 123 186"/>
+ <path id="lid"/>
+ <g id="lashes"><path d="M0 0 Q27 -4 51 -38 Q40 -2 0 8 M-17 -4 Q-1 -12 4 -39 Q9 -13 -8 1"/></g>
+ <path d="M436 222 l23 8 -17 -13 M452 211 l22 5 -15 -11"/>
+</g>
+</svg>
+<footer>
+<div class="row"><button id="play">眨眼</button><span>睁开</span><input id="time" aria-label="闭合进度" type="range" min="0" max="100" value="0"><span>闭合</span><output id="pct">0%</output></div>
+<div class="row layers">
+<label><input type="checkbox" checked data-id="line irisLine">线稿</label>
+<label><input type="checkbox" checked data-id="flat">平涂</label>
+<label><input type="checkbox" checked data-id="shadow">阴影</label>
+<label><input type="checkbox" checked data-id="light">高光</label>
+</div></footer></section>
+<p>拖到半闭，依次关闭线稿、阴影和高光。眼睑决定可见范围，虹膜保持原形，投影随眼睑下移，反光被遮住。关闭线稿后裁剪仍然有效。</p>
+<small>手工关键帧 · 仅更新变化的 SVG 属性 · 无模型推理</small>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const attr=(id,k,v)=>el(id).setAttribute(k,v);
+const path=(id,d)=>attr(id,'d',d);
+function render(t){
+ const a=54+234*t,b=21+263*t;
+ const top='M123 186 C220 '+a+' 409 '+b+' 516 159';
+ path('aperture',top+' C409 284 220 288 123 186Z');
+ path('lid',top+' C410 '+(b-31+18*t)+' 206 '+(a-6)+' 123 186Z');
+ path('crease','M180 '+(104+70*t)+' Q295 '+(-29+222*t)+' 452 '+(89+72*t));
+ // Evaluate the upper lid at u=.94 so the lash root follows the same curve.
+ const u=.94,v=1-u;
+ const bez=(p,q,r,s)=>v**3*p+3*v*v*u*q+3*v*u*u*r+u**3*s;
+ attr('lashes','transform','translate('+bez(123,220,409,516)+' '+(bez(186,a,b,159)-3)+') rotate('+(-8+40*t)+')');
+ path('cast','M110 0 H530 V193 L516 191 C409 '+(b+41)+' 220 '+(a+23)+' 123 201Z');
+ attr('shade','cy',122+98*t);
+ attr('glint','transform','translate('+8*t+' '+9*t+')');
+ el('time').value=Math.round(100*t);
+ el('pct').textContent=el('time').value+'%';
+}
+let frame;
+el('play').onclick=()=>{
+ cancelAnimationFrame(frame);
+ const start=performance.now();
+ function run(now){
+  const t=Math.min(1,Math.max(0,(now-start)/1050));
+  render((1-Math.cos(Math.PI*2*t))/2);
+  if(t<1)frame=requestAnimationFrame(run);
+ }
+ frame=requestAnimationFrame(run);
+};
+el('time').oninput=e=>{cancelAnimationFrame(frame);render(e.target.value/100)};
+for(const box of document.querySelectorAll('[data-id]'))box.onchange=()=>{
+ for(const id of box.dataset.id.split(' '))el(id).style.display=box.checked?'':'none';
+};
+render(0);
+</script></html>

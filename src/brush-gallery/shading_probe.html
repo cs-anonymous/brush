@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brush · 底色与光影</title>
+<style>
+*{box-sizing:border-box}body{font:15px system-ui;color:#162e38;background:#f6f5f1;margin:auto;padding:20px;max-width:1380px}
+header,nav,label,figcaption{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font-size:22px;margin:0}small,p{color:#53656b;line-height:1.65}
+nav{margin:16px 0}button,select{font:inherit;border:1px solid #ccc;background:white;border-radius:6px;padding:6px 10px}
+main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+figure{background:white;margin:0;border:1px solid #dedede;border-radius:10px;overflow:hidden}
+figcaption{padding:10px 14px;font-weight:600}canvas{width:100%;display:block}input{accent-color:#007371}
+a{color:#00666b}b{color:#ba431d}
+@media(max-width:750px){main{grid-template-columns:1fr}figure{max-width:450px;margin:auto}}
+</style>
+<header><h1>Brush / 底色与光影</h1><small>论文图 7 · 单幅 RGBA 样例</small></header>
+<nav><label>视野<select id="crop"><option>头发与脸部</option><option>衣袖</option><option>全图</option></select></label>
+<label>阴影<input type="range" id="shadow" min="0" max="100" value="100"><output id="s"></output></label>
+<label>高光<input type="range" id="highlight" min="0" max="100" value="100"><output id="h"></output></label>
+<label><input id="ink" type="checkbox">线稿</label><button id="reset">仅看底色</button><button id="all">全部叠加</button></nav>
+<main><figure><figcaption>01　论文输入</figcaption><canvas></canvas></figure>
+<figure><figcaption>02　平涂与可调光影</figcaption><canvas></canvas></figure>
+<figure><figcaption>03　对照<select id="mode"><option value="edges">内部边缘</option><option value="flat">平涂</option><option value="shadow">阴影</option><option value="highlight">高光</option><option value="lineart">线稿</option><option value="recomposition">论文重合成</option></select></figcaption><canvas></canvas></figure></main>
+<p>右图的<span style="color:#006c70">青色</span>标出平涂边缘，<b>橙色</b>标出叠加阴影和高光后，附近 2 px 内没有对应平涂边缘的位置。边缘对照固定使用两层光影全开、线稿关闭的结果。滑杆只改变中图。</p>
+<p>来源为 Zhang 等，<a href="https://arxiv.org/pdf/2603.14925v2#page=8">Workflow-Aware Structured Layer Decomposition for Illustration Production，图 7，Ours</a>，<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>。从 PDF 提取并裁剪展示，中图按普通透明度合成，边缘分析为本地计算。此页未运行作者模型，不属于 32 幅 Brush 评测。</p>
+<script>
+const urls=/*IMAGES*/,images={},el=id=>document.getElementById(id);
+function render(){
+ const [x,y,w,h]=[[136,18,550,550],[20,446,510,510],[0,0,768,1152]][el('crop').selectedIndex];
+ el('s').textContent=el('shadow').value+'%';el('h').textContent=el('highlight').value+'%';
+ document.querySelectorAll('canvas').forEach((c,i)=>{
+  c.width=w;c.height=h;
+  const ctx=c.getContext('2d');ctx.fillStyle=i===2&&el('mode').value==='highlight'?'#858590':'#fff';ctx.fillRect(0,0,w,h);
+  const draw=(k,a=1)=>{ctx.globalAlpha=a;ctx.drawImage(images[k],-x,-y)};
+  if(i===0)draw('input');
+  if(i===1){draw('flat');draw('shadow',el('shadow').value/100);draw('highlight',el('highlight').value/100);if(el('ink').checked)draw('lineart')}
+  if(i===2)draw(el('mode').value)
+ })
+}
+Promise.all(Object.entries(urls).map(async([k,url])=>{const im=new Image();images[k]=im;im.src=url;await im.decode()})).then(()=>{
+ document.oninput=render;
+ for(const [id,v] of [['all',100],['reset',0]])el(id).onclick=()=>{
+ el('shadow').value=el('highlight').value=v;el('ink').checked=!!v;render()};
+ render()
+})
+</script>
+</html>

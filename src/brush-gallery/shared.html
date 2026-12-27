@@ -1,0 +1,694 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Brush · 共享边界填色</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f4f4f1;
+      color: #202931;
+      font:
+        14px system-ui,
+        sans-serif;
+    }
+    main {
+      width: min(98%, 1840px);
+      margin: auto;
+      padding: 18px 10px;
+    }
+    header,
+    nav,
+    .row,
+    .title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    h1 {
+      font-size: 21px;
+      margin: 0;
+    }
+    strong {
+      color: #ad401d;
+    }
+    small,
+    p {
+      color: #56636b;
+      line-height: 1.7;
+    }
+    button,
+    a {
+      color: inherit;
+      cursor: pointer;
+      border: 1px solid #ced1d4;
+      background: white;
+      border-radius: 7px;
+      padding: 7px 11px;
+      font: inherit;
+      text-decoration: none;
+    }
+    button:hover,
+    a:hover {
+      border-color: #c24522;
+    }
+    button.active,
+    a#save {
+      background: #273540;
+      color: white;
+    }
+    i {
+      flex: 1;
+    }
+    #strip {
+      display: flex;
+      overflow: auto;
+      gap: 5px;
+      margin: 16px 0;
+      padding-bottom: 6px;
+    }
+    #strip button {
+      border: 2px solid transparent;
+      padding: 2px;
+    }
+    #strip button.active {
+      border-color: #d34a28;
+      background: white;
+    }
+    #strip img {
+      width: 57px;
+      height: 57px;
+      display: block;
+    }
+    #cards {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin: 14px 0;
+    }
+    article {
+      border: 1px solid #ddd;
+      background: white;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .title {
+      padding: 10px;
+      font-weight: 600;
+    }
+    .title button {
+      border: 0;
+      padding: 0;
+      font-weight: 600;
+    }
+    .title small {
+      font-weight: 400;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      aspect-ratio: 1;
+      touch-action: none;
+      cursor: grab;
+    }
+    article p {
+      margin: 7px 10px;
+      font-size: 12px;
+    }
+    #cards.focus {
+      display: block;
+      max-width: 960px;
+      margin: 14px auto;
+    }
+    #cards.focus article:not(.on) {
+      display: none;
+    }
+    label {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+    input {
+      accent-color: #ac492c;
+    }
+    nav {
+      margin-top: 12px;
+    }
+    #error {
+      color: firebrick;
+    }
+    @media (max-width: 1000px) {
+      #cards {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 570px) {
+      #cards {
+        grid-template-columns: 1fr;
+      }
+      main {
+        padding: 10px;
+      }
+      #strip img {
+        width: 42px;
+        height: 42px;
+      }
+    }
+  </style>
+  <style>
+    select {
+      font: inherit;
+      border: 1px solid #c7cccb;
+      border-radius: 6px;
+      padding: 7px 9px;
+      background: white;
+    }
+    #tools {
+      background: #e6eae7;
+      padding: 10px;
+      border-radius: 9px;
+      margin: 0;
+    }
+    button:disabled,
+    input:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    #change {
+      padding: 0;
+      border: 0;
+      width: 35px;
+      height: 28px;
+    }
+    #detail {
+      color: #346357;
+    }
+    #info {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+  <main>
+    <header>
+      <h1>Brush <strong>/</strong> 共享边界填色</h1>
+      <small>32 幅 · V4 线稿</small><i></i> <button id="prev">←</button
+      ><span id="pos"></span><button id="next">→</button
+      ><button id="save">下载当前工程</button>
+    </header>
+    <div id="strip"></div>
+    <div class="row">
+      <b id="name"></b><small id="author"></small><i></i>
+      <select id="level">
+        <option value="18000">精细</option>
+        <option value="30000" selected>均衡</option>
+        <option value="60000">精简</option>
+      </select>
+      <label><input id="line" type="checkbox" checked />线稿</label
+      ><label><input id="grad" type="checkbox" checked />渐变</label>
+      <label><input id="graph" type="checkbox" />共享边界</label>
+      <button id="minus">−</button><span id="zoom"></span
+      ><button id="plus">＋</button><button id="reset">复位</button>
+    </div>
+    <div id="error"></div>
+    <div id="cards"></div>
+    <nav id="tools">
+      <b>编辑 03</b
+      ><input
+        id="change"
+        type="color"
+        disabled
+        title="将选中面改为纯色"
+      /><button id="shift" disabled>源笔右移 1 px</button
+      ><button id="undo" disabled>恢复原稿</button
+      ><span id="detail">点击右图色块查看边界与来源</span>
+    </nav>
+    <p id="info"></p>
+    <p>
+      滚轮同步缩放，拖拽平移。点栏名可单独放大。边界模式下，蓝绿色沿用 V4
+      笔画，橙色是无墨边，选中后紫色标出一段共用边。右移会同时更新源笔和引用它的边界，交点不会重新求解。切换图片或档位会清空本次编辑，请先下载。<br />
+      02 和 03 从矢量工程实时绘制。数值对应未编辑、开启线稿和渐变时的 960
+      画布，排除补白，大小为未压缩工程 JSON。插画归原作者，仅供本地研究。
+    </p>
+  </main>
+  <script>
+    "use strict";
+    const data = /*DATA*/;
+    /*ENGINE*/
+    const $ = (id) => document.getElementById(id);
+    let idx = 0,
+      project,
+      img,
+      scale = 1,
+      tx = 0,
+      ty = 0,
+      drag,
+      frame,
+      strokes,
+      detail,
+      focusIndex = -1;
+    let old,
+      backup,
+      faces,
+      arcs,
+      users,
+      picked = -1,
+      edge = -1,
+      dirty = false;
+    const num = (n) => n.toLocaleString("en-US");
+    const titles = ["原图", "旧版量化", "共享边界 Fill"];
+    $("cards").innerHTML = titles
+      .map(
+        (s, i) =>
+          '<article><div class="title"><strong>0' +
+          (i + 1) +
+          "</strong><button>" +
+          s +
+          " ⤢</button><i></i><small></small></div><canvas></canvas><p></p></article>",
+      )
+      .join("");
+    const cards = [...document.querySelectorAll("article")];
+    cards.forEach(
+      (c, i) =>
+        (c.querySelector("button").onclick = () => {
+          focusIndex = focusIndex === i ? -1 : i;
+          $("cards").classList.toggle("focus", focusIndex >= 0);
+          cards.forEach((e, j) => e.classList.toggle("on", j === focusIndex));
+          queue();
+        }),
+    );
+    function geometry(g) {
+      const p = new Path2D();
+      if (g.length === 3) p.arc(g[0], g[1], g[2], 0, Math.PI * 2);
+      else {
+        p.moveTo(...g.slice(0, 2));
+        for (let j = 2; j < g.length; j += 2) p.lineTo(g[j], g[j + 1]);
+        p.closePath();
+      }
+      return p;
+    }
+    function rebuild(resolution = 1) {
+      const { nodes, edges, fill, stroke, grid } = project;
+      strokes = decodeLayer("B6A", stroke.b6a);
+      detail = resolution;
+      const center = strokes.map((s) => spline(s.points, null, detail));
+      const pts = nodes.map((p) => p.map((q) => q / grid));
+      users = edges.map(() => []);
+      arcs = edges.map(([a, b, c, t0, t1]) => {
+        let p = [];
+        if (t0 !== undefined) {
+          const line = center[c],
+            lo = Math.min(t0, t1) / 10000,
+            hi = Math.max(t0, t1) / 10000;
+          for (const q of line)
+            if (q[2] > lo + 1e-6 && q[2] < hi - 1e-6) p.push(q);
+          if (t1 < t0) p.reverse();
+        } else if (c)
+          for (let i = 0; i < c.length; i += 2)
+            p.push([c[i] / grid, c[i + 1] / grid]);
+        return [pts[a], ...p, pts[b]];
+      });
+      faces = fill.map(([_, rings], i) => {
+        const path = new Path2D();
+        for (const ring of rings) {
+          let first = true;
+          for (const sign of ring) {
+            const k = Math.abs(sign) - 1,
+              p = arcs[k];
+            users[k].push(i);
+            for (let j = 0; j < p.length; j++) {
+              const [x, y] = p[sign > 0 ? j : p.length - 1 - j];
+              if (first) path.moveTo(x, y);
+              else path.lineTo(x, y);
+              first = false;
+            }
+          }
+          path.closePath();
+        }
+        return path;
+      });
+    }
+    function paint(g, solid, axis) {
+      if (!axis || !$("grad").checked) return solid;
+      const [x, y, u, v, a, b] = axis,
+        c = g.createLinearGradient(x, y, u, v);
+      c.addColorStop(0, a);
+      c.addColorStop(1, b);
+      return c;
+    }
+    function draw(c, i, n) {
+      if (c.width !== n) c.width = c.height = n;
+      const g = c.getContext("2d", { alpha: false, willReadFrequently: true });
+      g.resetTransform();
+      g.fillStyle = "white";
+      g.fillRect(0, 0, n, n);
+      let z = (n * scale) / 960;
+      g.setTransform(z, 0, 0, z, n * tx, n * ty);
+      if (i === 0) {
+        g.drawImage(img, 0, 0, 960, 960);
+        return;
+      }
+      g.lineJoin = "round";
+      const resolution = Math.min(
+        16,
+        2 ** Math.max(0, Math.ceil(Math.log2(z) / 2)),
+      );
+      if (i === 2 && resolution !== detail) rebuild(resolution);
+      if (i === 1) {
+        g.lineWidth = 1.55;
+        for (const [solid, p, dot, axis] of old) {
+          g.fillStyle = g.strokeStyle = paint(g, solid, axis);
+          g.fill(p);
+          if (!dot) g.stroke(p);
+        }
+      } else {
+        // Underpaint only a device-pixel fringe to hide antialias cracks.
+        g.lineWidth = 1.4 / z;
+        faces.forEach((p, j) => {
+          const [solid, , axis] = project.fill[j];
+          g.strokeStyle = paint(g, solid, axis);
+          g.stroke(p);
+        });
+        faces.forEach((p, j) => {
+          const [solid, , axis] = project.fill[j];
+          g.fillStyle = paint(g, solid, axis);
+          g.fill(p, "evenodd");
+        });
+      }
+      if ($("line").checked) {
+        const d = resolution;
+
+        const layer = i === 1 ? old.strokes : strokes;
+        layer.forEach((s, j) => {
+          if (!s.paths || s.d !== d) {
+            s.paths = sweep(s, d);
+            s.d = d;
+          }
+          g.fillStyle = project.stroke.colors[j];
+          for (const a of s.paths) g.fill(a.shape);
+        });
+      }
+      if (i !== 2) return;
+      function trace(p) {
+        g.moveTo(p[0][0], p[0][1]);
+        for (const [x, y] of p) g.lineTo(x, y);
+      }
+      if ($("graph").checked) {
+        g.fillStyle = "#ffffffe0";
+        g.fillRect(0, 0, 960, 960);
+        for (const ink of [false, true]) {
+          g.beginPath();
+          arcs.forEach((p, j) => {
+            if ((project.edges[j].length === 5) === ink) trace(p);
+          });
+          g.strokeStyle = ink ? "#00726f" : "#e68432";
+          g.lineWidth = (ink ? 1.9 : 1.2) / z;
+          g.stroke();
+        }
+      }
+      if (picked >= 0) {
+        g.lineWidth = 2.5 / z;
+        g.strokeStyle = "#00c4e6";
+        g.stroke(faces[picked]);
+        if (edge >= 0) {
+          g.beginPath();
+          trace(arcs[edge]);
+          g.lineWidth = 5 / z;
+          g.strokeStyle = "#a000dd";
+          g.stroke();
+        }
+      }
+    }
+    function queue() {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (!project || !old || !img?.naturalWidth) return;
+        cards.forEach((c, i) => {
+          const canvas = c.querySelector("canvas");
+          if (canvas.clientWidth)
+            draw(
+              canvas,
+              i,
+              Math.min(
+                3072,
+                Math.round(canvas.clientWidth * Math.max(2, devicePixelRatio)),
+              ),
+            );
+        });
+        $("zoom").textContent = Math.round(100 * scale) + "%";
+      });
+    }
+    function show(id, obj) {
+      if (id !== data[idx].id) return;
+      old = obj.fill.map(([color, geo, grad]) => [
+        color,
+        geometry(geo),
+        geo.length === 3,
+        grad,
+      ]);
+      old.strokes = decodeLayer("B6A", obj.stroke.b6a);
+      queue();
+    }
+    function loadFit(id, p, obj) {
+      if (id !== data[idx].id || p !== +$("level").value) return;
+      backup = JSON.stringify(obj);
+      project = obj;
+      rebuild();
+      queue();
+      $("save").disabled = false;
+    }
+    function inspect(j) {
+      picked = j;
+      edge = -1;
+      $("change").disabled = j < 0;
+      let text = "点击右图色块查看边界与来源";
+      if (j >= 0) {
+        const [col, rings] = project.fill[j];
+        $("change").value = col;
+        const ids = rings
+          .flat()
+          .map((k) => Math.abs(k) - 1)
+          .filter((k) => users[k].length === 2);
+        const ink = ids.filter((k) => project.edges[k].length === 5);
+        const length = (k) =>
+          arcs[k].reduce(
+            (sum, v, i, p) => (i ? sum + dist(v, p[i - 1]) : 0),
+            0,
+          );
+        edge =
+          (ink.length ? ink : ids).sort((a, b) => length(b) - length(a))[0] ??
+          -1;
+        text =
+          "面 " +
+          (j + 1) +
+          " · " +
+          ids.length +
+          " 条共用边 · " +
+          ink.length +
+          " 段原笔";
+        if (edge >= 0)
+          text +=
+            " · 邻面 " +
+            (users[edge].find((i) => i !== j) + 1) +
+            (ink.length
+              ? " · V4 第 " + (project.edges[edge][2] + 1) + " 笔"
+              : " · 无墨边");
+      }
+      $("shift").disabled = edge < 0 || project.edges[edge].length !== 5;
+      $("detail").textContent = text;
+      $("undo").disabled = !dirty;
+      queue();
+    }
+    $("change").oninput = () => {
+      if (picked < 0) return;
+      project.fill[picked] = [$("change").value, project.fill[picked][1]];
+      dirty = true;
+      inspect(picked);
+    };
+    $("shift").onclick = () => {
+      const k = project.edges[edge][2],
+        lines = project.stroke.b6a.split("\n"),
+        row = lines[k + 2].split("\t"),
+        o = row[1].split(",").map(Number);
+      o[0] += 4;
+      row[1] = o.join(",");
+      lines[k + 2] = row.join("\t");
+      project.stroke.b6a = lines.join("\n");
+      const moved = new Set();
+      for (const e of project.edges)
+        if (e.length === 5 && e[2] === k) {
+          moved.add(e[0]);
+          moved.add(e[1]);
+        }
+      moved.forEach((j) => (project.nodes[j][0] += project.grid));
+      dirty = true;
+      rebuild();
+      inspect(picked);
+    };
+    $("undo").onclick = () => {
+      project = JSON.parse(backup);
+      dirty = false;
+      rebuild();
+      inspect(-1);
+    };
+    $("save").onclick = () => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(
+        new Blob([JSON.stringify(project)], { type: "application/json" }),
+      );
+      a.download = data[idx].id + ".brush.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    };
+    function load(file) {
+      const script = document.createElement("script");
+      script.src = data[idx].id + "/" + file + ".js";
+      script.onload = () => script.remove();
+      script.onerror = () => {
+        $("error").textContent = "请完整解压后打开";
+        script.remove();
+      };
+      document.body.append(script);
+    }
+    function option() {
+      project = null;
+      dirty = false;
+      inspect(-1);
+      $("save").disabled = true;
+      const d = data[idx],
+        v = d.options.find((r) => r.penalty === +$("level").value);
+      cards.forEach((c, j) => {
+        const r = j === 1 ? d : v;
+        c.querySelector("small").textContent = j
+          ? num(r.fills) + " 个面"
+          : "960 × 960";
+        c.querySelector("p").textContent = j
+          ? (r.bytes / 1024).toFixed(1) +
+            " KiB · " +
+            num(r.gradients) +
+            " 个渐变" +
+            (r.score
+              ? " · " +
+                r.score.psnr.toFixed(2) +
+                " dB · MAE " +
+                r.score.mae.toFixed(2)
+              : "")
+          : "输入参考 · " + num(d.strokes) + " 笔";
+      });
+      $("info").textContent =
+        "相比旧版少 " +
+        (100 - (100 * v.fills) / d.fills).toFixed(1) +
+        "% 色块。共用 " +
+        num(v.shared) +
+        " 条边，其中 " +
+        num(v.inkEdges) +
+        " 条引用原笔，按内边界长度占 " +
+        ((100 * v.reused) / v.boundary).toFixed(1) +
+        "%。小于 16 像素的面有 " +
+        num(v.small) +
+        " 个。";
+      load(v.penalty);
+    }
+    function select(i) {
+      idx = (i + data.length) % data.length;
+      const d = data[idx];
+      old = null;
+      img = new Image();
+      $("error").textContent = "";
+      $("pos").textContent = idx + 1 + " / " + data.length;
+      $("name").textContent = d.game + " · #" + d.id;
+      $("author").textContent = "@" + d.artist;
+      [...$("strip").children].forEach((b, j) =>
+        b.classList.toggle("active", j === idx),
+      );
+      const b = $("strip").children[idx];
+      $("strip").scrollLeft = b.offsetLeft - $("strip").clientWidth / 2;
+      img.onload = queue;
+      img.src = d.id + "/reference.png";
+      load("project");
+      option();
+      reset();
+    }
+    $("level").onchange = option;
+    function reset() {
+      scale = 1;
+      tx = ty = 0;
+      queue();
+    }
+    function clamp() {
+      tx = Math.min(0, Math.max(1 - scale, tx));
+      ty = Math.min(0, Math.max(1 - scale, ty));
+      queue();
+    }
+    function zoom(f, x = 0.5, y = 0.5) {
+      const z = Math.min(128, Math.max(1, scale * f));
+      tx = x - ((x - tx) * z) / scale;
+      ty = y - ((y - ty) * z) / scale;
+      scale = z;
+      clamp();
+    }
+    data.forEach((d, i) => {
+      const b = document.createElement("button");
+      b.innerHTML =
+        '<img src="' + (d.ref || d.id + "/thumb.jpg") + '" alt="' + d.id + '">';
+      b.onclick = () => select(i);
+      $("strip").append(b);
+    });
+    for (const c of document.querySelectorAll("canvas")) {
+      c.onwheel = (e) => {
+        e.preventDefault();
+        zoom(
+          Math.exp(-Math.sign(e.deltaY) * 0.24),
+          e.offsetX / c.clientWidth,
+          e.offsetY / c.clientWidth,
+        );
+      };
+      c.onpointerdown = (e) => {
+        c.setPointerCapture(e.pointerId);
+        drag = [e.clientX, e.clientY, tx, ty];
+      };
+      c.onpointermove = (e) => {
+        if (!drag) return;
+        tx = drag[2] + (e.clientX - drag[0]) / c.clientWidth;
+        ty = drag[3] + (e.clientY - drag[1]) / c.clientWidth;
+        clamp();
+      };
+      c.onpointercancel = () => (drag = null);
+      c.onpointerup = (e) => {
+        if (
+          drag &&
+          project &&
+          c === cards[2].querySelector("canvas") &&
+          Math.hypot(e.clientX - drag[0], e.clientY - drag[1]) < 4
+        ) {
+          const g = c.getContext("2d"),
+            x = (e.offsetX * c.width) / c.clientWidth,
+            y = (e.offsetY * c.height) / c.clientHeight;
+          inspect(
+            faces.findLastIndex((p) => g.isPointInPath(p, x, y, "evenodd")),
+          );
+        }
+        drag = null;
+      };
+      c.ondblclick = reset;
+    }
+    $("prev").onclick = () => select(idx - 1);
+    $("next").onclick = () => select(idx + 1);
+    $("plus").onclick = () => zoom(1.5);
+    $("minus").onclick = () => zoom(1 / 1.5);
+    $("reset").onclick = reset;
+    document.onkeydown = (e) => {
+      if (["INPUT", "SELECT"].includes(e.target.tagName)) return;
+      if (e.key === "ArrowLeft") select(idx - 1);
+      if (e.key === "ArrowRight") select(idx + 1);
+    };
+    document.onchange = queue;
+    window.onresize = queue;
+    select(0);
+  </script>
+</html>

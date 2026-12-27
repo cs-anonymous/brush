@@ -1,0 +1,25 @@
+# Downloaded models, literature, local galleries and archives
+/build/
+*.zip
+/src/brush/results*/
+/src/brush/samples/*
+!/src/brush/samples/README.md
+!/src/brush/samples/art/
+/src/brush/samples/art/*
+!/src/brush/samples/art/README.md
+
+# Intermediate renders and earlier encodings generated next to the scripts
+/src/line-art/results/
+/src/line-art/strokes/**/*.png
+/src/line-art/strokes/**/*.json
+/src/line-art/strokes/**/*.html
+/src/line-art/strokes/**/*.brush
+!/src/line-art/strokes/compact/b6/pressure/gentle/alpha/*.brush
+*.so
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+!/src/brush/samples/LICENSE
+!/src/brush/samples/art/SHA256SUMS
+!/src/brush/samples/art/openclipart-copyright.txt

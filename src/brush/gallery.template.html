@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>笔迹压缩实验 · Wacom × Brush</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f3ed;font:15px/1.6 system-ui,"Noto Sans SC",sans-serif;color:#173e38}
+main{max-width:1240px;margin:auto;padding:26px}
+header,nav,.controls,#links,footer{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header{border-bottom:1px solid #c6cdc3;padding-bottom:14px}
+h1{font:600 30px "Noto Serif CJK SC",serif;margin:0}
+b{font:600 13px monospace;color:#ae4425;letter-spacing:.08em}
+nav{margin:16px 0}
+select,button{background:white;color:inherit;border-radius:6px;padding:7px 12px;font:inherit;border:1px solid #c6cdc3;cursor:pointer}
+button[aria-pressed=true]{background:#173e38;color:white}
+#views{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+figure{margin:0;overflow:hidden;background:white;border:1px solid #dfe1d8;border-radius:9px}
+figcaption{padding:10px 16px;background:#fbfbf8;color:#42625b;font-size:14px}
+.paper{height:min(43vw,49vh);display:grid;place-items:center;overflow:hidden;touch-action:pan-y}
+.frame{display:grid;height:min(43vw,49vh);width:100%;isolation:isolate;background:#fff}
+img{background:white;display:block;width:100%;height:min(43vw,49vh);object-fit:contain;grid-area:1/1}
+.diff{filter:brightness(6) invert(1)}
+.diff img:last-child{mix-blend-mode:difference}
+.frame:not(.diff) .under{display:none}
+#stats{display:grid;grid-template-columns:repeat(5,1fr);margin:18px 0;gap:8px}
+#stats div{padding-left:14px;border-left:2px solid #c7ccc2}
+strong{font-size:24px;line-height:1.4;display:block;font-weight:600;font-variant-numeric:tabular-nums}
+small,footer,p{font-size:13px;color:#536860}
+a{color:#16655c;text-underline-offset:4px}
+#links{justify-content:flex-start;gap:20px}
+pre{white-space:pre-wrap;overflow:auto;max-height:250px;border-radius:8px;background:#14352f;color:#f7f4e3;padding:16px;overflow-wrap:anywhere}
+summary{cursor:pointer}
+footer{margin-top:18px;border-top:1px solid #c6cdc3;padding-top:12px}
+@media(max-width:730px){main{padding:14px}#views{gap:5px}#stats{grid-template-columns:repeat(2,1fr)}strong{font-size:19px}figcaption{font-size:12px;padding:6px}.controls{gap:6px}button,select{padding:6px}}
+</style>
+<main>
+<header><div><b>BRUSH 01　 /　 WACOM INK</b><h1>一幅线稿，能压到多小？</h1></div>
+<a href="metrics.csv">完整数据表 ↗</a></header>
+<nav>
+<div class="controls"><select id="sample" aria-label="画作"></select><select id="level" aria-label="压缩档位"></select></div>
+<div class="controls"><button id="diff" aria-pressed="false">差异 × 6</button><button id="zoom" aria-pressed="false">同步放大 3 倍</button></div>
+</nav>
+<div id="views">
+<figure><figcaption id="original"></figcaption><div class="paper"><div class="frame"><img id="a" alt="Wacom 源笔迹渲染"></div></div></figure>
+<figure><figcaption id="recon"></figcaption><div class="paper"><div class="frame" id="layer"><img id="under" class="under" alt=""><img id="b" alt="Brush 还原"></div></div></figure>
+</div>
+<div id="stats"></div>
+<div id="links"></div>
+<p id="description"></p>
+<details><summary id="summary"></summary><pre id="sampleText"></pre></details>
+<p id="pen"></p>
+<footer>源笔迹与还原图共用圆笔渲染器，画布为 960 × 960。推荐档在 SSIM ≥ 0.995 且墨迹 Dice ≥ 98% 的实测档位中优先节省 token。<br>
+墨迹 Dice 按 RGB 各通道离白色的差计算，白底不计分。差异模式将绝对色差放大 6 倍后反色，纯白表示一致。开启同步放大后在图上移动查看局部。</footer>
+</main>
+<script>
+const rows=/*ROWS*/;
+const $=id=>document.getElementById(id);
+const names={apple:'苹果',fish:'鱼',ship:'帆船',elephant:'大象',golden_gate:'金门大桥',monkey:'猴子',animal:'小动物',laptop:'笔记本电脑',coffee:'咖啡',earth:'地球',moscow:'莫斯科',fuji:'富士山',chocolate_cake:'巧克力蛋糕',wine:'红酒',ball:'彩球',boots:'靴子',eiffel_tower:'埃菲尔铁塔',sydney_opera:'悉尼歌剧院',ink:'手写 Ink',cell:'细胞结构笔记'};
+const labels={sketch:'草稿',mini:'小型',economy:'经济',balanced:'均衡',fine:'精细',detail:'高精',micro:'超细'};
+for(const [id,label] of Object.entries(names)) $('sample').add(new Option(label,id));
+const fmt=n=>Number(n).toLocaleString('en-US');
+function select(){
+ const choices=rows.filter(r=>r.name===$('sample').value);
+ $('level').replaceChildren();
+ for(const r of choices) $('level').add(new Option(labels[r.level]+(r.selected?' · 推荐':''),r.level,false,!!r.selected));
+ draw();
+}
+function draw(){
+ const name=$('sample').value, level=$('level').value;
+ const r=rows.find(x=>x.name===name&&x.level===level),s=rows.find(x=>x.name===name&&x.selected);
+ const diff=$('diff').ariaPressed==='true';
+ $('a').src=$('under').src=name+'/source.png';
+ $('b').src=name+'/'+level+'.png';
+ $('layer').classList.toggle('diff',diff);
+ $('original').textContent='源笔迹 · '+r.strokes+' 笔 · '+fmt(r.source_bytes)+' B';
+ $('recon').textContent=(diff?'差异 × 6':'还原')+' · '+labels[level]+' · '+fmt(r.knots)+' 个节点';
+ $('stats').innerHTML=[['归档大小 · BRZ',fmt(r.brz_bytes)+' B'],['紧凑文本 · Brush',fmt(r.brush_bytes)+' B'],['紧凑文本 · token',fmt(r.tokens)],['墨迹 Dice',(r.ink_dice*100).toFixed(2)+'%'],['灰度 SSIM',Number(r.ssim).toFixed(5)]].map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('');
+ const link=(f,label)=>'<a href="'+name+'/'+f+'" download>'+label+'</a>';
+ $('links').innerHTML=link(level+'.brush','紧凑文本')+link(level+'.brz','归档文件')+link(level+'.png','还原图')+link('source.png','源笔迹图')+link('edit.brush','推荐档可编辑文本')+(s.pen_tokens?link('pen.brush','推荐档含传感器数据'):'');
+ $('description').textContent='本档 BRZ 占源文件的 '+(100*r.brz_bytes/r.source_bytes).toFixed(1)+'%。与逐点列出的 '+fmt(r.raw_tokens)+' 个 token 相比，紧凑文本节省 '+(100-100*r.tokens/r.raw_tokens).toFixed(1)+'%。计数使用 o200k_base。';
+ $('summary').textContent='推荐档 · '+labels[s.level]+' · 展开可编辑源码（'+fmt(s.edit_tokens)+' token）';
+ $('sampleText').textContent=s.example;
+ $('pen').textContent=s.pen_tokens?'此 UIM 文件另有 '+fmt(s.pen_samples)+' 个原始采样点。保留传感器通道的推荐档共 '+fmt(s.pen_tokens)+' token，压力平均绝对误差 '+(s.pressure_mae*100).toFixed(3)+' 个百分点。':'此 WILL 文件按源线宽还原，未推测压力或倾角。';
+}
+$('sample').onchange=select;$('level').onchange=draw;
+function toggle(el){el.ariaPressed=el.ariaPressed==='true'?'false':'true'}
+$('diff').onclick=()=>{toggle($('diff'));draw()};
+$('zoom').onclick=()=>{toggle($('zoom'));for(const el of document.querySelectorAll('.frame'))el.style.transform=$('zoom').ariaPressed==='true'?'scale(3)':'none'};
+for(const el of document.querySelectorAll('.paper'))el.onpointermove=e=>{
+ const rect=el.getBoundingClientRect();
+ for(const frame of document.querySelectorAll('.frame'))frame.style.transformOrigin=(e.clientX-rect.x)/rect.width*100+'% '+(e.clientY-rect.y)/rect.height*100+'%';
+};
+select();
+</script>
+</html>

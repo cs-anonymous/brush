@@ -1,0 +1,799 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Brush · 复合填色</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f4f4f1;
+      color: #202931;
+      font:
+        14px system-ui,
+        sans-serif;
+    }
+    main {
+      width: min(98%, 1840px);
+      margin: auto;
+      padding: 18px 10px;
+    }
+    header,
+    nav,
+    .row,
+    .title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    h1 {
+      font-size: 21px;
+      margin: 0;
+    }
+    strong {
+      color: #ad401d;
+    }
+    small,
+    p {
+      color: #56636b;
+      line-height: 1.7;
+    }
+    button,
+    a {
+      color: inherit;
+      cursor: pointer;
+      border: 1px solid #ced1d4;
+      background: white;
+      border-radius: 7px;
+      padding: 7px 11px;
+      font: inherit;
+      text-decoration: none;
+    }
+    button:hover,
+    a:hover {
+      border-color: #c24522;
+    }
+    button.active,
+    a#save {
+      background: #273540;
+      color: white;
+    }
+    i {
+      flex: 1;
+    }
+    #strip {
+      display: flex;
+      overflow: auto;
+      gap: 5px;
+      margin: 16px 0;
+      padding-bottom: 6px;
+    }
+    #strip button {
+      border: 2px solid transparent;
+      padding: 2px;
+    }
+    #strip button.active {
+      border-color: #d34a28;
+      background: white;
+    }
+    #strip img {
+      width: 57px;
+      height: 57px;
+      display: block;
+    }
+    #cards {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin: 14px 0;
+    }
+    article {
+      border: 1px solid #ddd;
+      background: white;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .title {
+      padding: 10px;
+      font-weight: 600;
+    }
+    .title button {
+      border: 0;
+      padding: 0;
+      font-weight: 600;
+    }
+    .title small {
+      font-weight: 400;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      aspect-ratio: 1;
+      touch-action: none;
+      cursor: grab;
+    }
+    article p {
+      margin: 7px 10px;
+      font-size: 12px;
+    }
+    #cards.focus {
+      display: block;
+      max-width: 960px;
+      margin: 14px auto;
+    }
+    #cards.focus article:not(.on) {
+      display: none;
+    }
+    label {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+    input {
+      accent-color: #ac492c;
+    }
+    nav {
+      margin-top: 12px;
+    }
+    #error {
+      color: firebrick;
+    }
+    @media (max-width: 1000px) {
+      #cards {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 570px) {
+      #cards {
+        grid-template-columns: 1fr;
+      }
+      main {
+        padding: 10px;
+      }
+      #strip img {
+        width: 42px;
+        height: 42px;
+      }
+    }
+  </style>
+  <style>
+    select {
+      font: inherit;
+      border: 1px solid #c7cccb;
+      border-radius: 6px;
+      padding: 7px 9px;
+      background: white;
+    }
+    #tools {
+      background: #e6eae7;
+      padding: 10px;
+      border-radius: 9px;
+      margin: 0;
+    }
+    button:disabled,
+    input:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    #change {
+      padding: 0;
+      border: 0;
+      width: 35px;
+      height: 28px;
+    }
+    #detail {
+      color: #346357;
+    }
+    #info {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+  <main>
+    <header>
+      <h1>Brush <strong>/</strong> 复合填色</h1>
+      <small>32 幅 · V4 线稿</small><i></i> <button id="prev">←</button
+      ><span id="pos"></span><button id="next">→</button
+      ><button id="save">下载工程</button>
+    </header>
+    <div id="strip"></div>
+    <div class="row">
+      <b id="name"></b><small id="author"></small><i></i>
+
+      <label><input type="checkbox" id="line" checked />V4 线稿</label>
+      <label><input type="checkbox" id="multi" checked />联合渐变</label>
+      <label><input type="checkbox" id="radial" checked />径向光斑</label>
+      <button id="minus">−</button><span id="zoom"></span
+      ><button id="plus">＋</button><button id="reset">复位</button>
+    </div>
+    <div id="error"></div>
+    <nav id="tools">
+      <b>编辑 03</b><button id="nextbridge">定位遮挡</button
+      ><button id="light">定位光斑</button>
+      <input type="color" id="change" disabled title="整组调色，保留渐变" />
+      <button id="detach" disabled>拆出此面</button>
+      <select id="hide" disabled>
+        <option value="full">显示上层</option>
+        <option value="part">揭开已补区域</option>
+        <option value="all">隐藏整个上层面</option>
+      </select>
+      <label><input type="checkbox" id="mark" checked />标出选区</label>
+      <button id="clear">取消选择</button
+      ><button id="undo" disabled>恢复原稿</button>
+    </nav>
+    <p id="detail"></p>
+    <div id="cards"></div>
+    <p id="info"></p>
+    <p>
+      点击右图联动选色，按住 Shift
+      再点可添加另一个面或整组。青色为同组面，橙色虚线为推测的上层。隐藏上层后，白色表示缺少底色推断的区域，V4
+      墨线可单独关闭。定位按钮可循环切换样例。<br />
+      滚轮同步缩放，拖动画面平移，双击复位。点击栏名单独放大。切图前请下载当前修改。数据为原始合成的
+      960 画布测量，工程不含原画。插画归原作者，仅供本地研究。
+    </p>
+  </main>
+  <script>
+    "use strict";
+    const data = /*DATA*/;
+    /*ENGINE*/
+    const $ = (id) => document.getElementById(id);
+    let idx = 0,
+      project,
+      img,
+      scale = 1,
+      tx = 0,
+      ty = 0,
+      drag,
+      frame,
+      strokes,
+      detail,
+      focusIndex = -1;
+    let master,
+      base,
+      backup,
+      faces,
+      picked = -1,
+      dirty = false,
+      group,
+      hidden = [],
+      bridge = -1,
+      spot = -1,
+      original;
+    const titles = ["原图", "精简版", "复合填色"];
+    $("cards").innerHTML = titles
+      .map(
+        (s, i) =>
+          '<article><div class="title"><strong>0' +
+          (i + 1) +
+          "</strong><button>" +
+          s +
+          " ⤢</button><i></i><small></small></div><canvas></canvas><p></p></article>",
+      )
+      .join("");
+    const cards = [...document.querySelectorAll("article")];
+    cards.forEach(
+      (c, i) =>
+        (c.querySelector("button").onclick = () => {
+          focusIndex = focusIndex === i ? -1 : i;
+          $("cards").classList.toggle("focus", focusIndex >= 0);
+          cards.forEach((e, j) => e.classList.toggle("on", j === focusIndex));
+          queue();
+        }),
+    );
+    function rebuild(resolution = 1) {
+      const { nodes, edges, fill, stroke, grid } = project;
+      strokes = decodeLayer("B6A", stroke.b6a);
+      detail = resolution;
+      const center = strokes.map((s) => spline(s.points, null, detail));
+      const pts = nodes.map((p) => p.map((q) => q / grid));
+      const arcs = edges.map(([a, b, c, t0, t1]) => {
+        let p = [];
+        if (t0 !== undefined) {
+          const line = center[c],
+            lo = Math.min(t0, t1) / 10000,
+            hi = Math.max(t0, t1) / 10000;
+          for (const q of line)
+            if (q[2] > lo + 1e-6 && q[2] < hi - 1e-6) p.push(q);
+          if (t1 < t0) p.reverse();
+        } else if (c)
+          for (let i = 0; i < c.length; i += 2)
+            p.push([c[i] / grid, c[i + 1] / grid]);
+        return [pts[a], ...p, pts[b]];
+      });
+      faces = fill.map(([_, rings], i) => {
+        const path = new Path2D();
+        for (const ring of rings) {
+          let first = true;
+          for (const sign of ring) {
+            const k = Math.abs(sign) - 1,
+              p = arcs[k];
+            for (let j = 0; j < p.length; j++) {
+              const [x, y] = p[sign > 0 ? j : p.length - 1 - j];
+              if (first) path.moveTo(x, y);
+              else path.lineTo(x, y);
+              first = false;
+            }
+          }
+          path.closePath();
+        }
+        return path;
+      });
+    }
+
+    function paint(g, solid, axis) {
+      if (!axis) return solid;
+      const [x, y, u, v, ...stops] = axis,
+        gr = g.createLinearGradient(x, y, u, v);
+      stops.forEach((c, i) => gr.addColorStop(i / (stops.length - 1), c));
+      return gr;
+    }
+    function polygon(coords) {
+      const p = new Path2D();
+      for (let i = 0; i < coords.length; i += 2)
+        p.lineTo(coords[i], coords[i + 1]);
+      p.closePath();
+      return p;
+    }
+    function draw(c, i, n) {
+      if (c.width !== n) c.width = c.height = n;
+      const g = c.getContext("2d", { alpha: false, willReadFrequently: true });
+      g.resetTransform();
+      g.fillStyle = "white";
+      g.fillRect(0, 0, n, n);
+      const z = (n * scale) / 960;
+      g.setTransform(z, 0, 0, z, n * tx, n * ty);
+      if (!i) {
+        g.drawImage(img, 0, 0, 960, 960);
+        return;
+      }
+      const d = Math.min(16, 2 ** Math.max(0, Math.ceil(Math.log2(z) / 2)));
+      if (d !== detail) rebuild(d);
+      const edit = i === 2,
+        removed = new Set(edit && $("hide").value === "all" ? hidden : []);
+      const combined = edit && $("multi").checked;
+      const paths = faces.slice();
+      if (combined)
+        for (const members of project.compound) {
+          const p = new Path2D();
+          for (const j of members) {
+            if (!removed.has(j)) p.addPath(faces[j]);
+            paths[j] = null;
+          }
+          paths[members[0]] = p;
+        }
+      const palette = faces.map((_, k) => {
+        const [solid, , axis] = project.fill[master[k]];
+        if (!edit) return paint(g, ...base[k]);
+        return combined ? paint(g, solid, axis) : paint(g, ...original[k]);
+      });
+      function shade(j, p) {
+        g.fillStyle = palette[j];
+        g.fill(p, "evenodd");
+        if (edit && $("radial").checked) {
+          for (const [x, y, r, color, alpha] of project.radial[master[j]] ||
+            []) {
+            const gr = g.createRadialGradient(x, y, 0, x, y, r);
+            for (let k = 0; k <= 8; k++) {
+              const t = k / 8,
+                a = Math.round(alpha * (1 - t * t * (3 - 2 * t)));
+              gr.addColorStop(t, color + a.toString(16).padStart(2, "0"));
+            }
+            g.fillStyle = gr;
+            g.fill(p, "evenodd");
+          }
+        }
+      }
+      g.lineJoin = "round";
+      g.lineWidth = 1.4 / z;
+      faces.forEach((p, j) => {
+        if (!removed.has(j)) {
+          g.strokeStyle = palette[j];
+          g.stroke(p);
+        }
+      });
+      // The hidden mask is the intersection with a known occluder. Draw
+      // each extension using its owner's paint before the visible face pass.
+      if (edit)
+        for (const [a, b, poly] of project.under) {
+          if (removed.has(a)) continue;
+          g.save();
+          if (poly.length) g.clip(polygon(poly));
+          shade(a, faces[b]);
+          g.restore();
+        }
+      paths.forEach((p, j) => {
+        if (p && (combined || !removed.has(j))) shade(j, p);
+      });
+      if (edit && $("hide").value === "part")
+        for (const [a, b, poly] of project.under) {
+          if (!hidden.includes(b)) continue;
+          g.save();
+          if (poly.length) g.clip(polygon(poly));
+          shade(a, faces[b]);
+          g.restore();
+        }
+      if ($("line").checked)
+        strokes.forEach((s, j) => {
+          if (s.d !== d) {
+            s.paths = sweep(s, d);
+            s.d = d;
+          }
+          g.fillStyle = project.stroke.colors[j];
+          for (const a of s.paths) g.fill(a.shape);
+        });
+      if (edit && picked >= 0 && $("mark").checked) {
+        g.lineWidth = 2 / z;
+        g.strokeStyle = "#00abb8";
+        for (const a of group[picked]) g.stroke(faces[a]);
+        g.strokeStyle = "#ff7434";
+        g.setLineDash([5 / z, 4 / z]);
+        for (const b of hidden) g.stroke(faces[b]);
+        g.setLineDash([]);
+      }
+    }
+    function queue() {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (!project || !base || !img?.naturalWidth) return;
+        cards.forEach((c, i) => {
+          const canvas = c.querySelector("canvas");
+          if (canvas.clientWidth)
+            draw(
+              canvas,
+              i,
+              Math.min(
+                3072,
+                Math.round(canvas.clientWidth * Math.max(2, devicePixelRatio)),
+              ),
+            );
+        });
+        $("zoom").textContent = Math.round(100 * scale) + "%";
+      });
+    }
+
+    function rebuildGroups() {
+      master = faces.map((_, j) => j);
+      for (const members of project.compound)
+        for (const j of members) master[j] = members[0];
+      group = faces.map((_, j) => [j]);
+      for (const members of project.groups)
+        for (const j of members) group[j] = members;
+    }
+    function inspect(j) {
+      picked = j;
+      hidden =
+        j < 0
+          ? []
+          : [
+              ...new Set(
+                project.under
+                  .filter(([a]) => group[j].includes(a))
+                  .map(([, b]) => b),
+              ),
+            ];
+      $("hide").disabled = !hidden.length;
+      if (!hidden.length) $("hide").value = "full";
+      $("change").disabled = j < 0;
+      $("detach").disabled = j < 0 || group[j].length < 2;
+      $("undo").disabled = !dirty;
+      if (j < 0)
+        $("detail").textContent =
+          "点击右图选中同组色块，或用「定位遮挡」查看局部补全。";
+      else {
+        const [solid, , axis] = project.fill[master[j]];
+        $("change").value = solid;
+        $("detail").textContent =
+          "面 " +
+          (j + 1) +
+          " · 联动 " +
+          group[j].length +
+          " 个面 · 可隐藏 " +
+          hidden.length +
+          " 个上层面 · " +
+          (axis ? axis.length - 4 + " 色标线性渐变" : "纯色") +
+          " · " +
+          (project.radial[master[j]]?.length || 0) +
+          " 个径向光斑" +
+          (project.compound.some((g) => g.includes(j))
+            ? " · 共用一个 Fill"
+            : "");
+      }
+      queue();
+    }
+    function layered(id, obj, compare) {
+      if (id !== data[idx].id) return;
+      backup = JSON.stringify(obj);
+      base = compare;
+      project = obj;
+      original = structuredClone(base);
+      rebuild();
+      rebuildGroups();
+      inspect(-1);
+      $("save").disabled = false;
+    }
+    function channel(s) {
+      return s
+        .slice(1)
+        .match(/../g)
+        .map((x) => parseInt(x, 16));
+    }
+    $("change").oninput = () => {
+      if (picked < 0) return;
+      const prev = channel(project.fill[master[picked]][0]);
+      const delta = channel($("change").value).map((v, i) => v - prev[i]);
+      const shift = (s) =>
+        "#" +
+        channel(s)
+          .map((v, i) =>
+            Math.max(0, Math.min(255, v + delta[i]))
+              .toString(16)
+              .padStart(2, "0"),
+          )
+          .join("");
+      for (const j of group[picked]) {
+        original[j][0] = shift(original[j][0]);
+        const axis0 = original[j][1];
+        if (axis0)
+          for (let k = 4; k < axis0.length; k++) axis0[k] = shift(axis0[k]);
+        if (master[j] !== j) continue;
+        const f = project.fill[j];
+        f[0] = shift(f[0]);
+        for (const axis of [f[2]])
+          if (axis)
+            for (let k = 4; k < axis.length; k++) axis[k] = shift(axis[k]);
+        for (const dot of project.radial[j] || []) dot[3] = shift(dot[3]);
+      }
+      dirty = true;
+      inspect(picked);
+    };
+    function changeGroup(next) {
+      if (picked < 0 || next === picked) return;
+      const prev = group[picked];
+      if (next >= 0 && prev === group[next]) return;
+      if (next < 0) {
+        const compound = project.compound.find((g) => g.includes(picked));
+        if (compound) {
+          const k = compound[0];
+          for (const j of compound.slice(1)) {
+            const [color, , axis] = project.fill[k];
+            project.fill[j] = [color, project.fill[j][1]];
+            if (axis) project.fill[j].push(axis.slice());
+            if (project.radial[k])
+              project.radial[j] = structuredClone(project.radial[k]);
+          }
+          project.compound = project.compound.filter((g) => g !== compound);
+        }
+      }
+      const members =
+        next < 0 ? prev.filter((k) => k !== picked) : prev.concat(group[next]);
+      project.groups = project.groups.filter(
+        (g) => g !== prev && g !== group[next],
+      );
+      if (members.length > 1) project.groups.push(members);
+      rebuildGroups();
+      // Discard a guessed bridge after contradicting its endpoint assignment.
+      project.under = project.under.filter(
+        ([a, b, p, c]) =>
+          group[a] !== group[b] && (!p.length || group[a] === group[c]),
+      );
+      dirty = true;
+      inspect(picked);
+    }
+    $("detach").onclick = () => changeGroup(-1);
+    $("clear").onclick = () => inspect(-1);
+    $("undo").onclick = () => {
+      project = JSON.parse(backup);
+      original = structuredClone(base);
+      dirty = false;
+      rebuild();
+      rebuildGroups();
+      inspect(-1);
+    };
+    function focusAt(x, y, r) {
+      scale = Math.max(1, Math.min(14, 280 / r));
+      tx = 0.5 - (x * scale) / 960;
+      ty = 0.5 - (y * scale) / 960;
+      clamp();
+    }
+    $("nextbridge").onclick = () => {
+      if (!project) return;
+      const bridges = project.under
+        .filter(([, b, p]) => p.length)
+        .sort(
+          ([a], [b]) =>
+            Number(project.compound.some((g) => g.includes(b))) -
+            Number(project.compound.some((g) => g.includes(a))),
+        );
+      if (!bridges.length) return;
+      bridge = (bridge + 1) % bridges.length;
+      const [j, b, p] = bridges[bridge];
+      const x = p.filter((_, k) => k % 2 === 0),
+        y = p.filter((_, k) => k % 2 === 1);
+      inspect(j);
+      focusAt(
+        (Math.min(...x) + Math.max(...x)) / 2,
+        (Math.min(...y) + Math.max(...y)) / 2,
+        Math.max(
+          20,
+          Math.max(...x) - Math.min(...x),
+          Math.max(...y) - Math.min(...y),
+        ),
+      );
+    };
+    $("light").onclick = () => {
+      if (!project) return;
+      const dots = Object.entries(project.radial)
+        .flatMap(([j, points]) => points.map(([x, y, r]) => [+j, x, y, r]))
+        .sort((a, b) => b[3] - a[3]);
+      if (!dots.length) return;
+      spot = (spot + 1) % dots.length;
+      const [j, x, y, r] = dots[spot];
+      $("hide").value = "full";
+      inspect(j);
+      focusAt(x, y, r);
+    };
+    $("save").onclick = () => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(
+        new Blob([JSON.stringify(project)], { type: "application/json" }),
+      );
+      a.download = data[idx].id + ".brush.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    };
+    function load(file) {
+      const script = document.createElement("script");
+      script.src = data[idx].id + "/" + file + ".js";
+      script.onload = () => script.remove();
+      script.onerror = () => {
+        $("error").textContent = "请完整解压后打开";
+        script.remove();
+      };
+      document.body.append(script);
+    }
+    function select(i) {
+      idx = (i + data.length) % data.length;
+      const d = data[idx];
+      project = base = null;
+      dirty = false;
+      bridge = spot = -1;
+      inspect(-1);
+      $("save").disabled = true;
+      img = new Image();
+      $("error").textContent = "";
+      $("pos").textContent = idx + 1 + " / " + data.length;
+      $("name").textContent = d.game + " · #" + d.id;
+      $("author").textContent = "@" + d.artist;
+      [...$("strip").children].forEach((b, j) =>
+        b.classList.toggle("active", j === idx),
+      );
+      const b = $("strip").children[idx];
+      $("strip").scrollLeft = b.offsetLeft - $("strip").clientWidth / 2;
+      img.onload = queue;
+      img.src = d.id + "/reference.png";
+
+      const edits = d.faces - d.linked + d.groups;
+      cards.forEach((c, j) => {
+        c.querySelector("small").textContent = [
+          "960 × 960",
+          d.faces + " 个面",
+          edits + " 个编辑单元",
+        ][j];
+        const score = j === 1 ? d.baseline : d.score;
+        c.querySelector("p").textContent = j
+          ? ((j === 1 ? d.baseBytes : d.bytes) / 1024).toFixed(1) +
+            " KiB" +
+            (score
+              ? " · " +
+                score.psnr.toFixed(2) +
+                " dB · MAE " +
+                score.mae.toFixed(2)
+              : "")
+          : "输入参考";
+      });
+      $("info").textContent =
+        d.compound +
+        " 组各共用一个 Fill，初始共 " +
+        (d.faces - d.saved) +
+        " 个可见 Fill · " +
+        d.linked +
+        " 个面组成 " +
+        d.groups +
+        " 组 · " +
+        d.bridges +
+        " 段跨遮挡补色 · " +
+        d.islands +
+        " 个内嵌色块 · " +
+        d.multi +
+        " 个多色标渐变 · " +
+        d.points +
+        " 个径向光斑";
+      load("project");
+      reset();
+    }
+    function reset() {
+      scale = 1;
+      tx = ty = 0;
+      queue();
+    }
+    function clamp() {
+      tx = Math.min(0, Math.max(1 - scale, tx));
+      ty = Math.min(0, Math.max(1 - scale, ty));
+      queue();
+    }
+    function zoom(f, x = 0.5, y = 0.5) {
+      const z = Math.min(128, Math.max(1, scale * f));
+      tx = x - ((x - tx) * z) / scale;
+      ty = y - ((y - ty) * z) / scale;
+      scale = z;
+      clamp();
+    }
+    data.forEach((d, i) => {
+      const b = document.createElement("button");
+      b.innerHTML =
+        '<img src="' + (d.ref || d.id + "/thumb.jpg") + '" alt="' + d.id + '">';
+      b.onclick = () => select(i);
+      $("strip").append(b);
+    });
+    for (const c of document.querySelectorAll("canvas")) {
+      c.onwheel = (e) => {
+        e.preventDefault();
+        zoom(
+          Math.exp(-Math.sign(e.deltaY) * 0.24),
+          e.offsetX / c.clientWidth,
+          e.offsetY / c.clientWidth,
+        );
+      };
+      c.onpointerdown = (e) => {
+        c.setPointerCapture(e.pointerId);
+        drag = [e.clientX, e.clientY, tx, ty];
+      };
+      c.onpointermove = (e) => {
+        if (!drag) return;
+        tx = drag[2] + (e.clientX - drag[0]) / c.clientWidth;
+        ty = drag[3] + (e.clientY - drag[1]) / c.clientWidth;
+        clamp();
+      };
+      c.onpointercancel = () => (drag = null);
+      c.onpointerup = (e) => {
+        if (
+          drag &&
+          project &&
+          c === cards[2].querySelector("canvas") &&
+          Math.hypot(e.clientX - drag[0], e.clientY - drag[1]) < 4
+        ) {
+          const g = c.getContext("2d"),
+            x = (e.offsetX * c.width) / c.clientWidth,
+            y = (e.offsetY * c.height) / c.clientHeight;
+          const hit = faces.findLastIndex(
+            (p, j) =>
+              !($("hide").value === "all" && hidden.includes(j)) &&
+              g.isPointInPath(p, x, y, "evenodd"),
+          );
+          if (e.shiftKey && hit >= 0 && picked >= 0) changeGroup(hit);
+          else inspect(hit);
+        }
+        drag = null;
+      };
+      c.ondblclick = reset;
+    }
+    $("prev").onclick = () => select(idx - 1);
+    $("next").onclick = () => select(idx + 1);
+    $("plus").onclick = () => zoom(1.5);
+    $("minus").onclick = () => zoom(1 / 1.5);
+    $("reset").onclick = reset;
+    document.onkeydown = (e) => {
+      if (["INPUT", "SELECT"].includes(e.target.tagName)) return;
+      if (e.key === "ArrowLeft") select(idx - 1);
+      if (e.key === "ArrowRight") select(idx + 1);
+    };
+    document.onchange = queue;
+    window.onresize = queue;
+    select(0);
+  </script>
+</html>

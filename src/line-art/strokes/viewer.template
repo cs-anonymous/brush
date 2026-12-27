@@ -1,0 +1,94 @@
+<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>逐笔检查 · VMV 2026</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f1ec;color:#203136;font:15px/1.6 system-ui}main{max-width:1320px;margin:0 auto;padding:2vw}header,section{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{margin-bottom:14px}h1{font-size:23px;margin:0 auto 0 0}button,select{border:1px solid #cad1ce;background:white;color:inherit;font:inherit;border-radius:7px;padding:6px 13px;cursor:pointer}button:hover{border-color:#137569}#save{color:white;background:#126b63}article{display:grid;grid-template-columns: minmax(0,1fr) 320px;gap:16px;align-items:start}aside{background:#fff;padding:20px;border-radius:10px}canvas{width:100%;background:white;cursor:crosshair;border-radius:10px;display:block}input{accent-color:#126b63}input[type=range]{width:100%}small{color:#526766}pre{max-height:170px;overflow:auto;padding:10px;background:#f5f6f5;white-space:pre-wrap;word-break:break-all}hr{border:0;border-top:1px solid #eee;margin:16px 0}#num{font-size:26px;color:#126b63}label{display:block;margin:10px 0}a{color:#126b63} @media(max-width:800px){article{grid-template-columns:1fr}}
+</style>
+<main><header><h1>逐笔检查 · VMV 2026</h1><select id="pick" aria-label="切换作品"></select><button id="fit">恢复全图</button><button id="save">下载当前 .brush</button></header>
+<article><canvas width="1920" height="1920"></canvas><aside>
+<small>已显示笔画 / 序列总长</small><div id="num"></div><input id="limit" aria-label="显示前几笔" type="range" min="0">
+<section><button id="one">一笔</button><button id="all">全部</button><label><input type="checkbox" id="color">逐笔分色</label></section>
+<hr><section><label>笔号 <input id="idx" type="number" min="1" value="1" style="width:84px;font:inherit"></label><button id="jump">选中此笔</button></section><b id="sel">点击画面上的线条选笔</b><p><small>滚轮缩放，红色标出选中的整笔。拖动线宽或隐藏它，下载整份序列时保留修改。显示顺序为算法输出顺序。</small></p>
+<label><input type="checkbox" id="solo">只看此笔</label><label><input type="checkbox" id="hide">删除此笔</label>
+<label id="caption">线宽</label><input type="range" id="width" min="25" max="400" step="5" value="100" aria-label="线宽比例">
+<section><button id="clear">取消选中</button><button id="reset">重置修改</button></section><pre id="raw">W 线宽 · G 坐标</pre>
+<small>页面直接读取内嵌的 .brush 文本，按相邻点近似绘制。精确样条渲染见离线解码结果。切换作品会重置修改。</small>
+</aside></article></main>
+<script>
+const files=__FILES__;
+const el=id=>document.getElementById(id),cv=document.querySelector('canvas'),ctx=cv.getContext('2d');
+ctx.scale(2,2);ctx.lineCap='round';
+let zoom=1,ox=0,oy=0;
+function view(e){
+ const r=cv.getBoundingClientRect();
+ return [(e.clientX-r.left)*960/r.width/zoom+ox,(e.clientY-r.top)*960/r.height/zoom+oy]
+}
+cv.onwheel=e=>{
+ e.preventDefault();
+ const [x,y]=view(e),z=Math.max(1,Math.min(6,zoom*(e.deltaY<0?1.25:.8)));
+ ox=Math.min(960-960/z,Math.max(0,x-(x-ox)*zoom/z));
+ oy=Math.min(960-960/z,Math.max(0,y-(y-oy)*zoom/z));
+ zoom=z;draw()
+};
+el('fit').onclick=()=>{zoom=1;ox=oy=0;draw()};
+
+let data=[],sel=-1;
+for(let [id,[title]] of Object.entries(files))el('pick').add(new Option(title,id));
+function load(){
+ zoom=1;ox=oy=0;
+ data=files[el('pick').value][1].trim().split('\n').slice(2).map(line=>{
+   const [w,g]=line.split('\t');
+   return {g,w:w.split(' ').map(Number),p:g.split(' ').map(pair=>pair.split(',').map(x=>x/8)),scale:100,hidden:false};
+ });
+ el('idx').max=data.length;el('idx').value=el('pick').value==='8676015'?241:1;el('limit').max=data.length;el('limit').value=data.length;choose(-1);
+}
+function row(s){return s.w.map(w=>Math.max(1,Math.round(w*s.scale/100))).join(' ')+'\t'+s.g}
+function draw(){
+ const n=Number(el('limit').value);
+ ctx.setTransform(2,0,0,2,0,0);ctx.clearRect(0,0,960,960);
+ ctx.setTransform(2*zoom,0,0,2*zoom,-2*zoom*ox,-2*zoom*oy);let count=0;
+ for(let i=0;i<n;i++){
+   const s=data[i];if(s.hidden||(el('solo').checked&&i!==sel))continue;
+   count++;
+   ctx.strokeStyle=i===sel?'#ec3e21':el('color').checked?'hsl('+i*137.508+' 70% 38%)':'black';
+   for(let j=0;j<s.p.length;j++){
+     const b=Math.min(j+1,s.p.length-1);if(j===b&&j>0)break;
+     ctx.lineWidth=Math.max(i===sel?2.5:0.15,(s.w[j]+s.w[b])*s.scale/3200);
+     ctx.beginPath();ctx.moveTo(...s.p[j]);ctx.lineTo(...s.p[b]);ctx.stroke();
+   }
+ }
+ el('num').textContent=count+' / '+data.length;
+ const s=data[sel];el('caption').textContent='线宽 '+(s?s.scale:100)+'%';
+ el('raw').textContent=s?row(s):'W 线宽 · G 坐标';
+}
+function choose(i){
+ sel=i;const s=data[i];if(s)el("idx").value=i+1;el('sel').textContent=s?'第 '+(i+1)+' 笔 · '+s.p.length+' 点':'点击画面上的线条选笔';
+ for(const id of ['width','hide','solo'])el(id).disabled=!s;
+ el('hide').checked=!!s?.hidden;el('width').value=s?s.scale:100;
+ if(!s)el('solo').checked=false;draw()
+}
+cv.onclick=e=>{
+ const [x,y]=view(e);
+ let best=12/zoom,index=-1;
+ for(let i=0;i<Number(el('limit').value);i++){
+  if(data[i].hidden||el('solo').checked&&i!==sel)continue;
+  for(const [a,b] of data[i].p){let d=Math.hypot(a-x,b-y);if(d<best){best=d;index=i}}
+ }
+ choose(index)
+};
+el('jump').onclick=()=>{const i=el('idx').valueAsNumber-1;if(!Number.isInteger(i)||!data[i])return;el('limit').value=data.length;zoom=1;ox=oy=0;choose(i)};
+el('pick').onchange=load;el('color').onchange=draw;el('solo').onchange=draw;
+el('width').oninput=e=>{data[sel].scale=Number(e.target.value);draw()};
+el('hide').onchange=e=>{data[sel].hidden=e.target.checked;draw()};
+el('clear').onclick=()=>choose(-1);el('reset').onclick=load;
+el('one').onclick=()=>{el('limit').value=1;choose(-1)};
+el('all').onclick=()=>{el('limit').value=data.length;choose(-1)};
+el('limit').oninput=()=>choose(-1);
+el('save').onclick=()=>{
+ const rows=data.filter(s=>!s.hidden).map(row);
+ if(!rows.length)return alert('无法导出空文件');
+ const a=document.createElement('a');a.download=el('pick').value+'.brush';
+ a.href=URL.createObjectURL(new Blob(['!!B2 960 8 16\n**W\t**G\n'+rows.join('\n')+'\n'],{type:'text/plain'}));
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+};
+if(files['8676015'])el('pick').value='8676015';load();
+</script></html>

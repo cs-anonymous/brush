@@ -1,0 +1,19 @@
+{
+  "schema": "brush-semantic-draft-1",
+  "source": "8676015.brush",
+  "sha256": "540dba087ee5e69a45932cccc8cb253883c160a2b9852fb108713c3b76ba502e",
+  "coverage": "partial",
+  "origin": "manual_example",
+  "nodes": [
+    {"id":"scene","label":"画面","kind":"scene","parent":null},
+    {"id":"person1","label":"持刀人物","kind":"instance","parent":"scene"},
+    {"id":"head","label":"头部","kind":"part","parent":"person1"},
+    {"id":"eye","label":"画面右侧的眼睛","kind":"part","parent":"head"},
+    {"id":"lid","label":"眼睑与睫毛候选","kind":"detail","parent":"eye","strokes":[70,79,88,91]},
+    {"id":"inner","label":"眼内线条候选","kind":"detail","parent":"eye","strokes":[80,81,95,758,886]},
+    {"id":"flame","label":"画面左侧的火焰状图案","kind":"instance","parent":"scene","strokes":[99,104,110,766,767,768]}
+  ],
+  "relations": [
+    {"subject":"flame","predicate":"left_of","object":"head"}
+  ]
+}

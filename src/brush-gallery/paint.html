@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brush · 原图色块重建</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f4f1;color:#202931;font:14px system-ui,sans-serif}main{width:min(98%,1840px);margin:auto;padding:18px 10px}header,nav,.row,.title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}h1{font-size:21px;margin:0}strong{color:#ad401d}small,p{color:#56636b;line-height:1.7}button,a{color:inherit;cursor:pointer;border:1px solid #ced1d4;background:white;border-radius:7px;padding:7px 11px;font:inherit;text-decoration:none}button:hover,a:hover{border-color:#c24522}button.active,a#save{background:#273540;color:white}i{flex:1}#strip{display:flex;overflow:auto;gap:5px;margin:16px 0;padding-bottom:6px}#strip button{border:2px solid transparent;padding:2px}#strip button.active{border-color:#d34a28;background:white}#strip img{width:57px;height:57px;display:block}#cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}article{border:1px solid #ddd;background:white;border-radius:10px;overflow:hidden}.title{padding:10px;font-weight:600}.title button{border:0;padding:0;font-weight:600}.title small{font-weight:400}canvas{display:block;width:100%;aspect-ratio:1;touch-action:none;cursor:grab}article p{margin:7px 10px;font-size:12px}#cards.focus{display:block;max-width:960px;margin:14px auto}#cards.focus article:not(.on){display:none}label{display:flex;gap:4px;align-items:center}input{accent-color:#ac492c}nav{margin-top:12px}#error{color:firebrick} @media(max-width:1000px){#cards{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:570px){#cards{grid-template-columns:1fr}main{padding:10px}#strip img{width:42px;height:42px}}
+</style>
+<main>
+<header><h1>Brush <strong> / </strong> 色块重建</h1><small id="count"></small><i></i><button id="prev">←</button><span id="pos"></span><button id="next">→</button><a id="save">下载工程 JSON</a></header>
+<div id="strip"></div>
+<div class="row"><b id="name"></b><small id="author"></small><i></i><button id="minus">−</button><span id="zoom"></span><button id="plus">＋</button><button id="reset">复位</button></div>
+<div id="error"></div>
+<div id="cards"></div>
+<nav><b>第 04 栏</b><label><input type="checkbox" id="fill" checked>Fill 色块</label><label><input type="checkbox" id="soft" checked>Soft 软笔</label><label><input type="checkbox" id="line" checked>Stroke 线稿</label><label><input type="checkbox" id="black">黑色线稿</label><i></i><small id="size"></small></nav>
+<p>滚轮同步缩放，拖动平移，双击复位。点击栏名可单独放大。左右键换图。关闭 Fill 和 Soft 可单看线稿。<br>
+01 是等比补白的 960 × 960 输入。02–04 均从几何数据实时绘制，无底图贴片。色块从去线后的原图量化，仍含原画光影。Soft 拟合颜色误差，不区分阴影与高光。工程大小为未压缩 JSON。dB 为 960 画布排除补白后与输入比较的 RGB PSNR。插画权利归原作者，仅供本地研究。</p>
+</main>
+<script>
+'use strict';
+const data=/*DATA*/;
+/*ENGINE*/
+const $=id=>document.getElementById(id);
+let idx=0,project,img,scale=1,tx=0,ty=0,drag,frame,url,strokes,fills,detail,focusIndex=-1;
+const num=n=>n.toLocaleString('en-US');
+$('count').textContent=data.length+' 幅 · 原图直接拟合';
+const titles=['原图','Fill','Fill + Soft','合成'];
+$('cards').innerHTML=titles.map((s,i)=>'<article><div class="title"><strong>0'+(i+1)+'</strong><button>'+s+' ⤢</button><i></i><small></small></div><canvas></canvas><p></p></article>').join('');
+const cards=[...document.querySelectorAll('article')];
+cards.forEach((c,i)=>c.querySelector('button').onclick=()=>{
+ focusIndex=focusIndex===i?-1:i;
+ $('cards').classList.toggle('focus',focusIndex>=0);
+ cards.forEach((e,j)=>e.classList.toggle('on',j===focusIndex));queue()
+});
+function geometry(g){
+ const p=new Path2D();
+ if(g.length===3)p.arc(g[0],g[1],g[2],0,Math.PI*2);
+ else{p.moveTo(...g.slice(0,2));for(let j=2;j<g.length;j+=2)p.lineTo(g[j],g[j+1]);p.closePath()}
+ return p
+}
+function draw(c,i,n){
+ if(c.width!==n)c.width=c.height=n;
+ const g=c.getContext('2d',{alpha:false,willReadFrequently:true});
+ g.resetTransform();g.fillStyle='white';g.fillRect(0,0,n,n);
+ g.setTransform(n*scale/960,0,0,n*scale/960,n*tx,n*ty);
+ if(i===0){g.drawImage(img,0,0,960,960);return}
+ const last=i===3;
+ if(!last||$('fill').checked){
+  g.lineWidth=1.55;g.lineJoin='round';
+  for(const [color,p,dot] of fills){
+   g.fillStyle=color;g.fill(p);
+   if(!dot){g.strokeStyle=color;g.stroke(p)}
+  }
+ }
+ if(i===2||(last&&$('soft').checked)){
+  for(const [color,x,y,r,alpha] of project.soft){
+   const grad=g.createRadialGradient(x,y,0,x,y,r);
+   for(let j=0;j<=8;j++){
+    const a=Math.round(alpha*Math.exp(-.5*(2.6*j/8)**2));
+    grad.addColorStop(j/8,color+(j===8?'00':a.toString(16).padStart(2,'0')))
+   }
+   g.fillStyle=grad;g.fillRect(x-r,y-r,r*2,r*2);
+  }
+ }
+ if(last&&$('line').checked){
+   const d=Math.min(16,2**Math.max(0,Math.ceil(Math.log2(scale*n/960)/2)));
+   if(detail!==d){strokes.forEach(s=>s.paths=sweep(s,d));detail=d}
+   strokes.forEach((s,j)=>{
+    g.fillStyle=$('black').checked?'#000':project.colors[j];
+    for(const a of s.paths)g.fill(a.shape)
+   })
+ }
+}
+function queue(){
+ if(frame)return;
+ frame=requestAnimationFrame(()=>{
+ frame=0;if(!project||!img?.naturalWidth)return;
+ cards.forEach((c,i)=>{
+  const canvas=c.querySelector('canvas');
+  if(canvas.clientWidth)draw(canvas,i,Math.min(3072,Math.round(canvas.clientWidth*Math.max(2,devicePixelRatio))))
+ });
+ const d=data[idx],metric=$('fill').checked&&$('line').checked&&!$('black').checked&&d.scores?.[$('soft').checked?2:3];
+ cards[3].querySelector('p').textContent=metric?'V4 彩线 · '+metric.psnr.toFixed(2)+' dB':'下方选择绘制内容';
+ $('zoom').textContent=Math.round(100*scale)+'%';
+ })
+}
+function show(id,obj){
+ if(id!==data[idx].id)return;
+ project=obj;detail=0;
+ fills=obj.fill.map(([color,geo])=>[color,geometry(geo),geo.length===3]);
+ strokes=decodeLayer('B6A',obj.line);
+ url=URL.createObjectURL(new Blob([JSON.stringify(obj)],{type:'application/json'}));
+ $('save').href=url;$('save').download=id+'.brush.json';queue()
+}
+function select(i){
+ idx=(i+data.length)%data.length;
+ const d=data[idx];project=null;img=new Image();if(url)URL.revokeObjectURL(url);
+ $('save').removeAttribute('href');$('error').textContent='';
+ $('pos').textContent=(idx+1)+' / '+data.length;
+ $('name').textContent=d.game+' · #'+d.id;$('author').textContent='@'+d.artist;
+ $('size').textContent='工程 '+(d.bytes/1024).toFixed(1)+' KiB';
+ const counts=['960 × 960',num(d.fills)+' 色块',num(d.soft)+' 软笔',num(d.strokes)+' 线条'];
+ cards.forEach((c,j)=>{
+ c.querySelector('small').textContent=counts[j];c.querySelector('canvas').width=1;
+ c.querySelector('p').textContent=['输入参考','闭合路径与圆点','局部修正颜色','V4 线稿 · 可切换'][j]+(d.scores&&j&&j!==3?' · '+d.scores[j-1].psnr.toFixed(2)+' dB':'')});
+ [...$('strip').children].forEach((b,j)=>b.classList.toggle('active',j===idx));
+ const b=$('strip').children[idx];$('strip').scrollLeft=b.offsetLeft-$('strip').clientWidth/2;
+ img.onload=queue;img.src=d.id+'/reference.png';
+ const script=document.createElement('script');script.src=d.id+'/project.js';
+ script.onload=()=>script.remove();script.onerror=()=>{$('error').textContent='请完整解压后打开';script.remove()};
+ document.body.append(script);reset()
+}
+function reset(){scale=1;tx=ty=0;queue()}
+function clamp(){tx=Math.min(0,Math.max(1-scale,tx));ty=Math.min(0,Math.max(1-scale,ty));queue()}
+function zoom(f,x=.5,y=.5){
+ const z=Math.min(128,Math.max(1,scale*f));tx=x-(x-tx)*z/scale;ty=y-(y-ty)*z/scale;scale=z;clamp()
+}
+data.forEach((d,i)=>{
+ const b=document.createElement('button');b.innerHTML='<img src="'+d.id+'/thumb.jpg" alt="'+d.id+'">';b.onclick=()=>select(i);$('strip').append(b)
+});
+for(const c of document.querySelectorAll('canvas')){
+ c.onwheel=e=>{e.preventDefault();zoom(Math.exp(-Math.sign(e.deltaY)*.24),e.offsetX/c.clientWidth,e.offsetY/c.clientWidth)};
+ c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,tx,ty]};
+ c.onpointermove=e=>{if(!drag)return;tx=drag[2]+(e.clientX-drag[0])/c.clientWidth;ty=drag[3]+(e.clientY-drag[1])/c.clientWidth;clamp()};
+ c.onpointercancel=c.onpointerup=()=>drag=null;c.ondblclick=reset
+}
+$('prev').onclick=()=>select(idx-1);$('next').onclick=()=>select(idx+1);
+$('plus').onclick=()=>zoom(1.5);$('minus').onclick=()=>zoom(1/1.5);$('reset').onclick=reset;
+document.onkeydown=e=>{if(e.key==='ArrowLeft')select(idx-1);if(e.key==='ArrowRight')select(idx+1)};
+document.onchange=queue;window.onresize=queue;select(0)
+</script></html>

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brush B2 · 二维画谱</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f4ef;color:#153831;font:15px/1.5 system-ui,sans-serif}main{width:min(1250px,96%);margin:24px auto}
+header,.bar,.tabs{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{margin-bottom:14px}h1{font:700 28px Georgia;margin:0 12px 0 0}h1 i{font:600 13px monospace;background:#cfe6d4;border-radius:4px;padding:4px 7px;vertical-align:middle}select,button,a.save{font:inherit;color:inherit;border:1px solid #c1d0c8;border-radius:6px;background:white;padding:6px 12px;cursor:pointer;text-decoration:none;max-width:100%}button:hover,button.on,.save:hover{color:#fff;background:#126255}label{color:#577069}
+.bar{justify-content:space-between}#metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0}article{background:#e6ede6;border-radius:8px;padding:11px 16px;font-size:13px}b{font-size:21px;display:block;font-variant-numeric:tabular-nums}#panels{display:grid;grid-template-columns:44% minmax(0,1fr);gap:16px}section{min-width:0}canvas{width:100%;display:block;touch-action:manipulation;cursor:crosshair;border-radius:8px;background:white}#view{overflow:hidden;position:relative}.tabs{gap:6px;margin:0 0 10px}button{font-size:14px}.box{overflow:auto;border-radius:7px;background:white;border:1px solid #d7dfd8;max-height:min(45vw,570px)}table{width:100%;font:14px/1.55 ui-monospace,monospace;border-spacing:0;table-layout:fixed}th,td{padding:7px 8px;vertical-align:top;overflow-wrap:anywhere;text-align:left;border-bottom:1px solid #e0e5e1}th{background:#194c40;color:#fff;position:sticky;top:0;z-index:1}td:first-child{color:#829388;text-align:right}tr:hover,tr.sel{background:#f9ebcc;cursor:pointer}tr.sel td:first-child{background:#ee7045;color:white}td:last-child{color:#1d455f}td span{display:inline-block;margin-right:6px}pre{margin:0;white-space:pre;tab-size:10;padding:10px;font-size:13px}small,p,footer,details{font-size:13px;color:#536862}footer{margin-top:18px;border-top:1px solid #ccd7d1;padding:12px 0}a{color:#106659}#status{margin:7px 0;color:#a24322;min-height:20px}summary{cursor:pointer;font-weight:bold}details{background:#fff;padding:12px;border-radius:8px;margin-top:10px}#meta{font:13px monospace}#raw[hidden],table[hidden]{display:none}#notes{margin:0 0 12px}
+@media(max-width:820px){#panels{grid-template-columns:100%}#metrics{grid-template-columns:1fr 1fr;gap:5px}.box{max-height:54vh}main{margin:12px auto}article{padding:8px}b{font-size:17px}select{width:100%}button{font-size:13px;padding:5px 8px}td,th{font-size:12px;padding:4px}canvas{max-width:490px;margin:auto}}
+</style>
+<main>
+<header><h1>Brush <i>B2 / TSV</i></h1><label for="sample">二维画谱 · 25 幅</label><select id="sample"></select><a id="save" class="save">下载 TSV ↓</a></header>
+<div class="tabs" id="tiers"></div><div id="metrics"></div><p id="notes"></p>
+<div id="panels"><section>
+<div class="tabs"><button id="ref">源图</button><button id="rec" class="on">重建</button><button id="diff">差异 ×6</button><button id="zoom">放大 3×</button><button id="reset">清除选中</button></div>
+<div id="view"><canvas id="pic" width="960" height="960" aria-label="点击画面中的线条定位画谱行"></canvas></div>
+<p id="status"></p><button id="slice" hidden>导出这一笔</button> <small>点画面找最近的线，或点表格行查看轨迹。放大以选中位置为中心。橙线仅为定位标记，清除后可检查真实还原效果。</small>
+</section>
+<section>
+<div class="bar tabs"><div id="meta"></div><button id="rawbtn">看原始 TSV</button></div>
+<div class="box" id="box"><table id="table"></table><pre id="raw" hidden></pre></div>
+<p id="hint"></p>
+</section></div>
+<details><summary>如何读画谱与指标</summary>
+<p>!!B2 后面依次是画布边长、每像素坐标单位数、每像素宽度单位数。表格的行号为阅读辅助。每行记录一笔或一个轮廓，点号继承上一行的属性。B 为画笔或轮廓类型，C 为 RGB 或渐变编号，W 为直径，A 为 0–255 的透明通道。整列取默认值时省略。R 只保留零值。</p>
+<p>W 可写为恒定宽度、各节点宽度，或 ~ 位置:宽度 序列，位置以控制点折线累计长度的千分比表示。G 中，普通 x,y 表示绝对坐标。首项 d 表示首点后按相邻数对累加。r/l/d/u 分别为右、左、下、上。轮廓的 q 与 c 分别引入两对和三对坐标，z 闭合。+ 表示同一复合路径的后续轮廓。= 或 =z 复用上行几何并分别按开放或闭合处理。</p>
+<p>o200k_base 计数，源文本按种类分别取 Wacom 显式控制点表及原始 SVG 全文。原始 SVG 包含元数据和不参与绘制的内容，另列同一网格下未降阶且不复用的 TSV。像素比较在 960 × 960 白底下进行。墨迹 Dice 比较 RGB 墨量重叠，灰度 SSIM 衡量结构相似性。高保真版门槛为 Dice ≥ 98% 且 SSIM ≥ 0.995。轻量版按 90% 与 95% 两档挑选，另有缩略图与预算实验。240 px 彩色 SSIM 是缩小后图像的结构相似性，不能代替人眼判断。行文本独立计数并包含换行。单笔导出会展开继承属性，补上头部和列名。这里没有测语言模型的任务准确率。</p></details>
+<footer>Wikipe-tan 经量化、简化、转码和渲染，原作 Kasuga，矢量重绘 Editor at Large，<a href="https://commons.wikimedia.org/wiki/File:Wikipe-tan_full_length.svg">来源</a>及改编遵循 <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>。宴会图由 <a href="https://commons.wikimedia.org/wiki/File:Canterbury_Tales_characters_around_table_%E2%80%94_traced.svg">DemonDays64</a> 描摹，CC0。头像与秋景来自 Open Clip Art Library，Dirk Struve、AbiClipart，公有领域。其余样本来自 <a href="https://github.com/Wacom-Developer/universal-ink-library">Wacom Universal Ink Library</a>，Apache 2.0。</footer>
+</main>
+<script>
+const items=/*SCORES*/;
+const labels={'90':'90% 档','95':'95% 档',small:'缩略图 SSIM 档',budget:'预算实验'};
+let tier='90';
+const $=id=>document.getElementById(id), ctx=$('pic').getContext('2d',{willReadFrequently:true}),fmt=x=>Number(x).toLocaleString('en-US');
+let item,mode='rec',sel=-1,zoom=1,cx=480,cy=480,images={},url,seq=0;
+items.forEach((a,i)=>$('sample').add(new Option(a.title,i)));
+function draw(){
+ const im=images[mode];if(!im)return;
+ const x0=cx-480/zoom,y0=cy-480/zoom;
+ ctx.setTransform(zoom,0,0,zoom,-zoom*x0,-zoom*y0);ctx.drawImage(im,0,0);
+ if(sel>=0){
+ const p=item.xy[sel];ctx.beginPath();ctx.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)ctx.lineTo(p[i],p[i+1]);
+ ctx.strokeStyle='#fa522c';ctx.lineWidth=3/zoom;ctx.stroke();ctx.beginPath();ctx.arc(p[0],p[1],5/zoom,0,Math.PI*2);ctx.fillStyle='#fa522c';ctx.fill()}
+}
+function center(x,y){
+ const margin=480/zoom;cx=Math.max(margin,Math.min(960-margin,x));cy=Math.max(margin,Math.min(960-margin,y));draw();
+}
+function choose(i,scroll=false){
+ if(sel>=0)$('r'+sel)?.classList.remove('sel'); sel=i;
+ $('status').textContent=i<0?'未选择画谱行':('第 '+(i+1)+' 行  ·  橙点为起笔位置');
+ $('slice').hidden=sel<0||!item.pen_lines.length;
+ if(sel>=0){
+ $('status').textContent+=' · 行文本 '+item.line_cost[i]+' Token';
+ if(item.pen_cost.length)$('slice').textContent='单笔 TSV ↓  '+item.pen_cost[i]+' Token';
+ const row=$('r'+i);row.classList.add('sel');if(scroll){showRaw(false);$('box').scrollTop=row.offsetTop-$('r0').offsetTop-50}
+ if(zoom>1&&!scroll){const p=item.xy[sel];center(p[0],p[1])}}
+ draw()
+}
+$('slice').onclick=()=>{
+ const a=document.createElement('a');a.download=item.name+'-'+(sel+1)+'.tsv';
+ a.href=URL.createObjectURL(new Blob([item.pen_lines[sel]],{type:'text/tab-separated-values'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+};
+$('pic').onclick=e=>{
+ const r=$('pic').getBoundingClientRect(),x=cx+((e.clientX-r.left)/r.width-.5)*960/zoom,y=cy+((e.clientY-r.top)/r.height-.5)*960/zoom;
+ let best=Infinity,n=0;
+ item.xy.forEach((p,j)=>{for(let i=0;i<p.length;i+=2){
+ let a=p[i],b=p[i+1],u=(p[i+2]??a)-a,v=(p[i+3]??b)-b,t=Math.max(0,Math.min(1,((x-a)*u+(y-b)*v)/(u*u+v*v||1)));
+ const d=(x-a-u*t)**2+(y-b-v*t)**2;if(d<=best){best=d;n=j}}});
+ center(x,y);choose(n,true)
+};
+for(const m of ['ref','rec','diff'])$(m).onclick=()=>{mode=m;for(const key of ['ref','rec','diff'])$(key).classList.toggle('on',m===key);choose(-1)};
+$('reset').onclick=()=>{choose(-1);zoom=1;center(480,480);$('zoom').textContent='放大 3×'};
+$('zoom').onclick=()=>{zoom=zoom===1?3:1;const p=item.xy[sel]||[480,480];center(p[0],p[1]);$('zoom').textContent=zoom===1?'放大 3×':'完整画面'};
+function showRaw(yes){$('table').hidden=yes;$('raw').hidden=!yes;$('rawbtn').textContent=yes?'看分栏':'看原始 TSV';$('box').scrollTop=0}
+$('rawbtn').onclick=()=>showRaw($('raw').hidden);
+async function load(){
+ const id=++seq, group=items[+$('sample').value];
+ const compact=!!group.tiers;
+ if(compact){
+   if(!group.tiers[tier])tier='90';
+   item={...group.tiers[tier],ref:group.ref};
+   $('tiers').replaceChildren();
+   for(const key of ['90','95','small','budget']){
+     const row=group.tiers[key];
+     if(!row)continue;
+     const b=document.createElement('button');
+     b.textContent=labels[key]+' · '+fmt(row.tokens)+' tokens';
+     b.classList.toggle('on',key===tier);
+     b.onclick=()=>{tier=key;load()};
+     $('tiers').append(b);
+   }
+ }else item=group;
+ const art=item.kind==='art';
+ images={};$('reset').click();showRaw(false);
+ if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(new Blob([item.data],{type:'text/tab-separated-values'}));
+ $('save').href=url;$('save').download=item.name+(compact?'-'+tier:'')+'.brush.tsv';
+ const fields=[[art?'原始 SVG → B2':'原始点表 → B2',fmt(item.source_tokens)+' → '+fmt(item.tokens)],['坐标点数 · 编码前后',fmt(item.source_points)+' → '+fmt(item.points)],['墨迹 Dice',(+item.ink_dice*100).toFixed(2)+'%'],['灰度 SSIM',(+item.ssim).toFixed(5)]];
+ if(compact){
+    fields[0]=['原高保真 TSV → 当前 Token',fmt(group.prior)+' → '+fmt(item.tokens)];
+    fields[1]=[art?'轮廓行 / 坐标点':'笔画 / 坐标点',fmt(item.paths)+' / '+fmt(item.points)];
+    fields[3]=['240 px 彩色 SSIM',(+item.preview).toFixed(4)]
+ }
+ $('metrics').innerHTML=fields.map(([k,v])=>'<article>'+k+'<b>'+v+'</b></article>').join('');
+ $('notes').textContent=(art?'矢量轮廓 · 同网格完整 TSV 为 '+fmt(item.same_grid_full_tokens)+' Token，降阶后 '+fmt(item.before_reuse_tokens)+'，复用后 '+fmt(item.tokens)+'。轮廓不代表真实运笔。':'Wacom 笔迹 · B1 可读版 '+fmt(item.b1_edit)+' Token，连续数字版 '+fmt(item.b1_packed)+'。B2 全绝对坐标 '+fmt(item.absolute_tokens)+'，自动择短 '+fmt(item.tokens)+'。');
+ if(compact)$('notes').textContent=(tier==='budget'?'预算压力测试，最多 '+(art?'8,000':'1,024')+' Token。可能丢失关键细节。':tier==='small'?'按 240 px 缩略图挑选，细线可能错位。':'按墨迹重合度分档，只按 Dice 过线后的最少 Token 选择。')+' 分数只供参考，请切换源图和重建检查局部。';
+ $('raw').textContent=item.data;
+ let lines=item.data.trimEnd().split('\n').filter(x=>!x.startsWith('!')),cols=lines.shift().split('\t');
+ $('meta').textContent=item.data.split('\n')[0]+' · '+lines.length+' 行';
+ let head='<thead><tr><th style="width:42px">#</th>'+cols.map(k=>'<th style="width:'+({'**B':'14%','**C':'14%','**W':'26%','**A':'10%'}[k]||'auto')+'">'+k+'</th>').join('')+'</tr></thead>';
+ $('table').innerHTML=head+'<tbody>'+lines.map((line,i)=>'<tr id="r'+i+'"><td>'+(i+1)+'</td>'+line.split('\t').map(cell=>'<td>'+cell.split(' ').map(v=>'<span>'+v+'</span>').join('')+'</td>').join('')+'</tr>').join('')+'</tbody>';
+ $('table').onclick=e=>{const tr=e.target.closest('tbody tr');if(tr)choose(+tr.id.slice(1))};
+ $('hint').textContent=item.data.includes('s ')?'s 进入短位移模式。两字母分别控制横纵，a 至 z 对应 +1 至 +26，大写为负，_ 为 0。数字对始终重置绝对位置。':art?'B 为填色或描边，C 为颜色，G 为轮廓。=z 表示复用上一轮廓并闭合。':'C 为颜色，W 为线宽，G 为笔画轨迹。l18u37 表示向左 18、向上 37 个网格单位。';
+ const [a,b]=await Promise.all([item.ref,item.rec].map(async src=>{const img=new Image;img.src=src;await img.decode();return img}));
+ if(seq!==id)return;
+ const c=document.createElement('canvas');c.width=c.height=960;const tmp=c.getContext('2d',{willReadFrequently:true});
+ tmp.drawImage(a,0,0);const ref=tmp.getImageData(0,0,960,960);tmp.drawImage(b,0,0);const v=tmp.getImageData(0,0,960,960);
+ for(let i=0;i<v.data.length;i++)if(i%4!==3)v.data[i]=255-Math.abs(v.data[i]-ref.data[i])*6;
+ tmp.putImageData(v,0,0);images={ref:a,rec:b,diff:c};draw()
+}
+$('sample').onchange=load;load()
+</script>
+</html>

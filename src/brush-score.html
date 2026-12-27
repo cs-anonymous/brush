@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>笔谱 · 单笔实验</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f2eb;color:#222c2b;font:15px/1.65 system-ui,"Noto Sans SC",sans-serif}
+main{max-width:1220px;margin:auto;padding:4vh 4vw}
+header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header{border-bottom:1px solid #b9bbb1;padding-bottom:16px;margin-bottom:24px}
+h1{font:600 32px "Noto Serif CJK SC",serif;margin:2px 0}
+small,label{font-size:13px;color:#586660}
+b{font:600 12px monospace;letter-spacing:.1em;color:#a73a28}
+button{border:1px solid #c7c9bf;border-radius:6px;padding:7px 13px;color:inherit;background:transparent;cursor:pointer;font:inherit;font-size:14px}
+button:hover{background:#e6e4db}
+button[aria-pressed=true]{color:white;background:#233d39;border-color:#233d39}
+section{display:grid;grid-template-columns:minmax(0,1fr) 346px;gap:24px}
+aside,article{min-width:0}
+figure{margin:14px 0;border:1px solid #d8d6ca;border-radius:10px;overflow:hidden;background:#fffef8}
+canvas{display:block;width:100%}
+figcaption{padding:10px 16px;display:flex;justify-content:space-between;align-items:center}
+figcaption+canvas{margin-bottom:10px}
+#plot{touch-action:none;cursor:ns-resize}
+#paper{border-bottom:1px dashed #d8d6ca}
+aside{border-left:1px solid #cecec3;padding-left:22px}
+textarea{margin:14px 0 0;background:#203633;color:#f2f4e8;border:none;resize:vertical;width:100%;height:203px;padding:14px;font:14px/1.8 monospace;border-radius:9px}
+#status{color:#386755;font-size:13px;min-height:28px}
+#status.bad{color:#b73523}
+input{accent-color:#a73a28;vertical-align:middle}
+input[type=range]{width:60%}
+.row{margin:9px 0}
+p{font-size:14px;color:#4d5954}
+dl{display:grid;grid-template-columns:auto 1fr;column-gap:12px;row-gap:6px;font-size:13px}
+dt{font-weight:700;color:#a73a28}
+dd{margin:0}
+@media(max-width:900px){section{grid-template-columns:1fr}aside{border:0;padding:0}main{padding:20px 4vw}textarea{height:180px}}
+</style>
+<main>
+<header><div><b>BRUSH SCORE　/　01</b><h1>一笔，三种笔触</h1></div><button id="reset">恢复示例</button></header>
+<section>
+<article>
+<nav><div id="brushes">
+<button data-id="ink1">圆笔</button>
+<button data-id="flat1">扁笔</button>
+<button data-id="dry1">干刷</button></div>
+<label><input type="checkbox" id="guide"> 显示中心线</label></nav>
+<figure>
+<canvas id="paper" width="1600" height="540" aria-label="笔触预览"></canvas>
+<figcaption><strong id="caption">压力</strong><small>上下拖动控制点</small></figcaption>
+<canvas id="plot" width="1600" height="340" aria-label="沿笔画弧长的参数曲线"></canvas>
+</figure>
+<nav><div id="channels">
+<button data-id="P">压力</button>
+<button data-id="T">倾角</button>
+<button data-id="A">方位角</button>
+</div><button id="constant">改为恒压</button></nav>
+<p>横轴是沿中心线走过的距离。试试先改为恒压，再换成扁笔，观察转弯时线宽的变化。圆笔只响应压力，扁笔和干刷也响应姿态。</p>
+</article>
+<aside>
+<nav><strong>单笔源码</strong><small>可直接改写</small></nav>
+<textarea id="source" spellcheck="false" autocomplete="off" aria-label="单笔源码"></textarea>
+<div id="status" role="status"></div>
+<div class="row"><label for="size">基准直径 <output id="value"></output></label><input id="size" type="range" min="1" max="90"></div>
+<dl>
+<dt>@</dt><dd>画笔版本、基准直径、随机种子</dd>
+<dt>S</dt><dd>中心线经过的点，画布 800 × 270</dd>
+<dt>P</dt><dd>压力 0–100</dd>
+<dt>T</dt><dd>偏离纸面法线的角度 0–85°</dd>
+<dt>A</dt><dd>笔尖长轴方位，向右为 0°，顺时针为正</dd>
+</dl>
+<p>每组数字写作「距离百分比:数值」。例如 P 行里的 30:95 表示行至全长 30% 时，压力达到 95%。只写一个数字则全程恒定。</p>
+<small>实验语法 v0.1 · 仅模拟一笔。干刷用固定种子的细束模拟笔毛。画布以外的墨迹会被裁掉。</small>
+</aside>
+</section>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const example=`@dry1 46 17
+S 54,194 203,65 355,139 515,208 639,99 746,68
+P 0:1 25:94 53:14 74:82 100:1
+T 0:32 60:58 100:40
+A 0:55 55:100 100:45`;
+const ranges={P:100,T:85,A:360}, names={P:'压力',T:'倾角',A:'方位角'};
+let score, channel='P', drag=null;
+function check(ok,msg){if(!ok)throw Error(msg)}
+function number(s,max){
+  check(/^\d+(\.\d+)?$/.test(s)&&+s<=max,'需要 0 到 '+max+' 之间的数字');
+  return +s;
+}
+function parse(text){
+  const lines=text.trim().split(/\n/).map(s=>s.trim().split(/\s+/));
+  const [head,path,...controls]=lines;
+  check(lines.length===5&&head.length===3&&/^@(ink1|flat1|dry1)$/.test(head[0]),'按 @、S、P、T、A 的顺序写五行');
+  const data={brush:head[0].slice(1),size:number(head[1],90),seed:number(head[2],4294967295)};
+  check(data.size>=1&&Number.isInteger(data.size)&&Number.isInteger(data.seed),'直径和种子用整数，直径至少为 1');
+  check(path.shift()==='S'&&path.length>=2&&path.length<=64,'S 行需要 2–64 个点');
+  data.path=path.map(s=>{
+    const pair=s.split(',');
+    check(pair.length===2,'坐标写作 x,y');
+    return [number(pair[0],800),number(pair[1],270)];
+  });
+  Object.keys(ranges).forEach((k,i)=>{
+    const row=controls[i];
+    check(row.shift()===k&&row.length>0&&row.length<=100,'请检查 '+k+' 行');
+    if(row.length===1){
+      const v=number(row[0],ranges[k]);
+      data[k]=[[0,v],[100,v]];
+      return;
+    }
+    let prev=-1;
+    data[k]=row.map(s=>{
+      const pair=s.split(':');
+      check(pair.length===2,'控制点写作 位置:数值');
+      const x=number(pair[0],100);
+      check(x>prev,'控制点位置应递增');
+      prev=x;
+      return [x,number(pair[1],ranges[k])];
+    });
+    check(data[k][0][0]===0&&data[k].at(-1)[0]===100,k+' 的位置从 0 到 100');
+  });
+  data.samples=resample(data.path);
+  return data;
+}
+// Uniform Catmull–Rom spline, then sample approximately every half canvas unit.
+function resample(path){
+  const pts=[path[0]], lengths=[0];
+  let total=0;
+  for(let i=1;i<path.length;i++){
+    const a=path[Math.max(i-2,0)],b=path[i-1],c=path[i],d=path[Math.min(i+1,path.length-1)];
+    for(let j=1;j<=160;j++){
+      const t=j/160;
+      const p=b.map((v,k)=>v+.5*t*(c[k]-a[k]+t*(2*a[k]-5*v+4*c[k]-d[k]+t*(3*(v-c[k])+d[k]-a[k]))));
+      total+=Math.hypot(p[0]-pts.at(-1)[0],p[1]-pts.at(-1)[1]);
+      pts.push(p);lengths.push(total);
+    }
+  }
+  check(total>0&&total<=5000,'轨迹长度应大于 0 且不超过 5000');
+  const n=Math.ceil(total*2),out=[];
+  let j=1;
+  for(let i=0;i<=n;i++){
+    const s=total*i/n;
+    while(j<lengths.length-1&&lengths[j]<s)j++;
+    const t=(s-lengths[j-1])/(lengths[j]-lengths[j-1]||1);
+    out.push([...pts[j-1].map((v,k)=>v+(pts[j][k]-v)*t),100*i/n]);
+  }
+  return out;
+}
+function at(keys,x){
+  let i=1;
+  while(i<keys.length-1&&keys[i][0]<x)i++;
+  const [a,u]=keys[i-1],[b,v]=keys[i];
+  const t=(x-a)/(b-a);
+  return u+(v-u)*t*t*(3-2*t);
+}
+function context(id,h){
+  const g=$(id).getContext('2d');
+  g.setTransform(2,0,0,2,0,0);
+  g.clearRect(0,0,800,h);
+  return g;
+}
+function render(){
+  const g=context('paper',270),s=score;
+  let seed=s.seed;
+  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  const hairs=Array.from({length:96},(_,i)=>[2*i/95-1,random()-.5,random(),random()*6.28]);
+  g.fillStyle='#1c2729';
+  for(const [x,y,u] of s.samples){
+    const p=at(s.P,u)/100,tilt=at(s.T,u)*Math.PI/180,angle=at(s.A,u)*Math.PI/180;
+    if(!p)continue;
+    const r=s.size*.5*p**.75;
+    if(s.brush!=='dry1'){
+      const flat=s.brush==='flat1';
+      g.beginPath();
+      g.ellipse(x,y,flat?r*(1+.4*Math.sin(tilt)):r,flat?r*(.5-.42*Math.sin(tilt)):r,flat?angle:0,0,Math.PI*2);
+      g.fill();
+    } else {
+      const ca=Math.cos(angle),sa=Math.sin(angle);
+      for(const [offset,depth,load,phase] of hairs){
+        if(load>.48+.45*p+.16*Math.sin(phase+u*.3)||random()<.24)continue;
+        const dx=r*(offset*(1+.6*Math.sin(tilt))+.035*Math.sin(u*.6+phase));
+        const dy=r*depth*.4*Math.cos(tilt);
+        g.globalAlpha=(.08+.43*p)*(.35+random()*.65);
+        const w=.38+1.5*p*random();
+        g.fillRect(x+dx*ca-dy*sa-w/2,y+dx*sa+dy*ca-w/2,w,w);
+      }
+    }
+  }
+  g.globalAlpha=1;
+  if($('guide').checked){
+    g.strokeStyle='#ec7350';g.lineWidth=1.6;g.beginPath();
+    for(const [x,y] of s.samples)g.lineTo(x,y);
+    g.stroke();
+    for(const [x,y] of s.path){g.beginPath();g.arc(x,y,4,0,7);g.fillStyle='#ec7350';g.fill()}
+  }
+}
+const px=x=>40+7.2*x,py=y=>124-105*y/ranges[channel];
+function graph(){
+  const g=context('plot',170), keys=score[channel];
+  g.font='16px system-ui';g.textAlign='center';g.fillStyle='#64736b';g.strokeStyle='#e1e3db';
+  for(let x=0;x<=100;x+=25){
+    g.fillText(x+'%',px(x),154);
+    g.beginPath();g.moveTo(px(x),19);g.lineTo(px(x),124);g.stroke();
+  }
+  g.beginPath();g.moveTo(40,124);g.lineTo(760,124);g.stroke();
+  g.beginPath();
+  for(let i=0;i<=720;i++)g.lineTo(40+i,py(at(keys,i/7.2)));
+  g.strokeStyle='#a73a28';g.lineWidth=2.5;g.stroke();
+  g.lineTo(760,124);g.lineTo(40,124);g.fillStyle='#a73a2812';g.fill();
+  for(const [x,y] of keys){
+    g.beginPath();g.arc(px(x),py(y),7,0,7);g.fillStyle='#a73a28';g.fill();
+    g.fillText(y,px(x),py(y)+(py(y)<30?26:-13));
+  }
+}
+function update(write=true){
+  if(write){
+    const s=score;
+    $('source').value=['@'+s.brush+' '+s.size+' '+s.seed,'S '+s.path.join(' '),
+      ...Object.keys(ranges).map(k=>k+' '+(s[k].length===2&&s[k][0][1]===s[k][1][1]?s[k][0][1]:s[k].map(p=>p.join(':')).join(' ')))].join('\n');
+  }
+  $('status').className='';$('status').textContent='已渲染 · '+score.samples.length+' 个采样点';
+  $('size').value=$('value').textContent=score.size;
+  $('caption').textContent=names[channel]+' / '+ranges[channel]+(channel==='P'?'':'°');
+  document.querySelectorAll('[data-id]').forEach(el=>el.setAttribute('aria-pressed',[channel,score.brush].includes(el.dataset.id)));
+  render();graph();
+}
+function read(){
+  try{score=parse($('source').value);update(false)}
+  catch(e){$('status').textContent=e.message+'，保留上次预览';$('status').className='bad'}
+}
+function edit(change){if(!$('status').className){change();update()}}
+$('source').oninput=read;
+$('guide').onchange=render;
+$('size').oninput=e=>edit(()=>score.size=+e.target.value);
+$('constant').onclick=()=>edit(()=>{score.P=[[0,52],[100,52]];channel='P'});
+$('brushes').onclick=e=>{if(e.target.dataset.id)edit(()=>score.brush=e.target.dataset.id)};
+$('channels').onclick=e=>{if(e.target.dataset.id)edit(()=>channel=e.target.dataset.id)};
+const plot=$('plot');
+plot.onpointerdown=e=>{
+  if($('status').className||drag!==null)return;
+  const box=plot.getBoundingClientRect(),x=(e.clientX-box.left)*800/box.width;
+  let dist=Infinity;
+  for(const pair of score[channel]){
+    const d=Math.abs(px(pair[0])-x);
+    if(d<dist){dist=d;drag=pair}
+  }
+  plot.setPointerCapture(e.pointerId);
+};
+plot.onpointermove=e=>{
+  if(!drag||!plot.hasPointerCapture(e.pointerId))return;
+  const box=plot.getBoundingClientRect(),y=(e.clientY-box.top)*170/box.height;
+  drag[1]=Math.round(ranges[channel]*Math.max(0,Math.min(1,(124-y)/105)));
+  update();
+};
+plot.onlostpointercapture=plot.onpointercancel=plot.onpointerup=()=>drag=null;
+$('reset').onclick=()=>{channel='P';$('guide').checked=false;$('source').value=example;read()};
+$('reset').click();
+</script>
+</html>

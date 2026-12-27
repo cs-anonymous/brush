@@ -1,0 +1,3 @@
+# A single-dot stroke ends with an empty tab-delimited displacement field.
+*.brush text eol=lf whitespace=-blank-at-eol
+*.csv text eol=lf

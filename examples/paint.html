@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>线与面 · 共用一条渐变带</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.6 system-ui,sans-serif;background:#f4f3ef;color:#192c36;margin:5vw auto;padding:0 5vw;max-width:1060px}
+h1{font-size:clamp(24px,4vw,40px);margin:.2em 0}p{color:#51616c;margin:.5em 0 1.4em}
+section,form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+article,form{background:white;border-radius:16px;padding:18px}
+canvas{width:100%;display:block;margin:14px 0;border-radius:10px;background:#132537}
+small{color:#526677}form{margin:20px 0}label{font-size:14px}output{float:right;font-variant-numeric:tabular-nums}
+input{accent-color:#087770}input[type=range]{width:100%;margin:12px 0 0}
+button{border:0;background:#175e61;color:white;border-radius:10px;padding:9px;cursor:pointer}
+@media(max-width:640px){section{grid-template-columns:1fr}form{gap:10px}article{padding:12px}}
+</style>
+<small>BRUSH　/　几何与着色</small>
+<h1>同一条渐变带，两种用法</h1>
+<p>把柔度拖到零，再调宽度。观察右边的椭圆外轮廓。</p>
+<section>
+<article><b>01　Stroke · 沿线铺色</b><canvas width="800" height="460"></canvas><small>宽度决定笔画范围。横向衰减让硬线变成软笔。</small></article>
+<article><b>02　Fill · 面内铺色</b><canvas width="800" height="460"></canvas><small>宽度只改变面内亮带。椭圆决定最终裁剪范围。</small></article>
+</section>
+<form>
+<label>中心半宽 <output></output><input type="range" min="3" max="80" value="39"></label>
+<label>边缘柔度 <output></output><input type="range" max="100" value="88"></label>
+<label>末端不透明度 <output></output><input type="range" max="100" value="55"></label>
+<label>轴线高度 <output></output><input type="range" min="-60" max="70" value="8"></label>
+<label><input type="checkbox"> 显示控制轴与外缘</label>
+<button type="reset">恢复初始值</button>
+</form>
+<small>解析圆弧示例 · 两侧共用同一颜色和透明度函数。右侧先绘制底色，再在椭圆内合成亮带。无外部资源。</small>
+<script>
+const form=document.querySelector('form'), controls=[...form.querySelectorAll('input')];
+const contexts=[...document.querySelectorAll('canvas')].map(c=>c.getContext('2d'));
+const clamp=x=>Math.min(1,Math.max(0,x));
+function render(){
+ const [width,soft,fade,shift]=controls.map(i=>+i.value);
+ form.querySelectorAll('output').forEach((out,j)=>out.textContent=controls[j].value+[' px','%','%',' px'][j]);
+ const [a,b]=contexts.map(g=>g.createImageData(800,460));
+ for(let j=0;j<460;j++)for(let i=0;i<800;i++){
+  const x=(i+.5)/2-200,y=(j+.5)/2-115,k=4*(j*800+i);
+  const dy=280-shift-y,theta=Math.atan2(x,dy),t=theta/1.18+.5;
+  const d=Math.sqrt(x*x+dy*dy)-310;
+  const inside=x*x/(154*154)+y*y/(86*86)<1;
+  const radius=width*(.05+.95*Math.sin(Math.PI*clamp(t)));
+  const f=clamp((radius-Math.abs(d))/Math.max(.25,radius*soft/100));
+  const alpha=t<0||t>1?0:f*f*(3-2*f)*(1-t*fade/100);
+  const u=clamp(t),v=clamp((y+86)/172);
+  const color=[255-157*u,151+95*u,92+157*u],base=[27+32*v,65+50*v,113+38*v];
+  const guide=controls[4].checked&&t>=0&&t<=1&&(Math.abs(d)<.65||Math.abs(Math.abs(d)-radius)<.6)&&Math.floor(t*56)%2===0;
+  for(let c=0;c<3;c++){
+   a.data[k+c]=guide?255:color[c];
+   b.data[k+c]=guide?255:base[c]+alpha*(color[c]-base[c]);
+  }
+  a.data[k+3]=guide?255:255*alpha;b.data[k+3]=inside||guide?255:0;
+ }
+ contexts[0].putImageData(a,0,0);contexts[1].putImageData(b,0,0);
+}
+form.oninput=render;form.onreset=()=>requestAnimationFrame(render);render();
+</script></html>

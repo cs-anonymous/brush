@@ -1,0 +1,25 @@
+<style>
+#panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}
+#panels figure{margin:0;background:#fff;padding:9px;border-radius:10px}
+#panels figcaption{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;font-size:14px;padding:3px 5px 8px}
+#panels strong,#gain{color:#006855;font-variant-numeric:tabular-nums}
+#panels .frame{overflow:hidden;aspect-ratio:1;touch-action:none;cursor:grab;user-select:none}
+.frame:active{cursor:grabbing}
+.frame img{display:block;width:100%;transform-origin:0 0;pointer-events:none}
+#range{width:140px;accent-color:#006855}
+#tools{gap:14px}
+#editor{margin:22px 0 12px;border-top:1px solid #ccd2ce;padding-top:16px}
+@media(max-width:650px){#panels{grid-template-columns:1fr}}
+</style>
+<section id="tools">
+  <select id="source" aria-label="左侧参考图"><option value="input">输入原图 · 1024 px</option><option value="target">评分参考图 · 960 px</option></select>
+  <label>同步缩放 <input type="range" id="range" min="1" max="16" step=".25" value="1"></label>
+  <output id="factor">1×</output><button id="resetView">恢复对照全图</button><b id="gain"></b>
+</section>
+<div id="panels">
+  <figure><figcaption><b id="leftTitle">输入原图</b><span>线稿</span></figcaption><div class="frame"><img alt="输入线稿"></div></figure>
+  <figure><figcaption><b>B6 初次重建</b><strong id="before"></strong></figcaption><div class="frame"><img alt="优化前的笔画重建"></div></figure>
+  <figure><figcaption><b id="variant"></b><strong id="after"></strong></figcaption><div class="frame"><img alt="所选版本的笔画重建"></div></figure>
+</div>
+<small>在任意图上滚轮缩放、拖动平移，双击复位。Dice 衡量重建与 960 px 评分参考图的墨迹重合度，越高越接近。终末地在缩放前还做了纸色校正。</small>
+<section id="editor"><b>逐笔编辑</b><small>上方为评分时的固定渲染。下方的修改只影响编辑预览和下载文件。</small></section>

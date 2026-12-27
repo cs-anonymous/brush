@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brush · 插画转写图集</title>
+<style>
+*{box-sizing:border-box}
+:root{font:14px system-ui,"Noto Sans CJK SC",sans-serif;color:#202527;background:#f3f3ef;--accent:#c54424;--line:#dedfd9;--muted:#626a6b}
+body,h1,h2,p{margin:0}
+button,select,input,a{font:inherit;color:inherit}
+button,select,input,.btn{background:white;border:1px solid var(--line);border-radius:7px;padding:8px 12px}
+button,select,.btn{cursor:pointer;white-space:nowrap}
+button:hover,.btn:hover{border-color:#969c9b;background:#f8f8f6}
+a{text-decoration:none}
+a:hover{text-decoration:underline}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.flex,header,nav,.tools,.foot,.title,.cardtop,.stat,.sidehead{display:flex;align-items:center;gap:10px}
+.wrap{flex-wrap:wrap}.space{justify-content:space-between}.grow{flex:1}
+header{padding:14px 2.3vw;background:#1d2527;color:#fff;gap:14px}
+header strong{font:bold italic 28px Georgia,serif;letter-spacing:-1px}
+header svg{width:34px}
+header small{color:#c6cccc;font-size:13px}
+header i{height:18px;border-left:1px solid #566062}
+header button{background:#364041;color:white;border-color:#536060}
+header button:hover,header button[aria-expanded=true]{background:#f2e3cf;color:#392c25}
+main{padding:18px 2.3vw;min-width:0}
+nav{margin-bottom:13px;flex-wrap:wrap}
+input{width:220px;max-width:100%}
+select{max-width:190px}
+.counter,.number,.size,code,.zoom{font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.counter{min-width:78px;text-align:center}
+#strip{display:flex;gap:8px;overflow-x:auto;padding:3px 2px 9px;scrollbar-width:thin;scrollbar-color:#bbbdb9 transparent}
+#strip button{flex:0 0 auto;width:61px;height:70px;overflow:hidden;padding:0;border:0;background:#e3e3dc;border-radius:6px;opacity:.76}
+#strip button[aria-current=true]{outline:3px solid var(--accent);outline-offset:0;opacity:1}
+#strip button:hover{opacity:1}
+#strip img{width:100%;height:100%;object-fit:cover}
+.title{margin:18px 0 14px;flex-wrap:wrap}
+h1{font-size:23px;letter-spacing:-.6px}
+.title a{color:var(--muted);font-size:13px}
+.title .id{color:var(--accent);font:bold 13px monospace}
+.tools{flex-wrap:wrap;gap:6px}
+.tools button{font-size:13px;padding:7px 10px}
+.tools label{display:flex;align-items:center;gap:5px;margin-right:8px;cursor:pointer}
+input[type=checkbox]{accent-color:var(--accent);width:auto}
+.zoom{min-width:49px;text-align:center;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));gap:12px}
+article{border:1px solid var(--line);border-radius:10px;background:white;overflow:hidden}
+article:last-child{border-color:#cf927e}
+.cardtop,.foot{padding:12px 13px;gap:7px;justify-content:space-between;font-size:13px}
+.cardtop{flex-wrap:wrap;border-bottom:1px solid #eee}
+.cardtop a{font-weight:600}
+.number{color:var(--muted);font-size:11px;margin-right:6px}
+article:last-child .number,article:last-child .size{color:var(--accent)}
+.frame{position:relative;overflow:hidden;width:100%;aspect-ratio:1;cursor:zoom-in;touch-action:none}
+.frame img,.trace{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;transform-origin:0 0;user-select:none}
+.foot{border-top:1px solid #eee;color:var(--muted);font-size:12px;flex-wrap:wrap}
+.foot a{border-bottom:1px dotted #999}
+.stat{margin:14px 0;background:#e7e9e4;border-radius:10px;gap:0;flex-wrap:wrap;padding:16px 2px}
+.stat div{padding:0 2vw;border-right:1px solid #d0d5cf}
+.stat strong{font-size:18px;font-weight:600;display:block;line-height:1.4}
+.stat small{color:var(--muted)}
+.stat a{margin-left:auto;margin-right:15px;background:#253132;color:white;padding:10px 14px;border-radius:6px}
+.help{color:var(--muted);font-size:12px;line-height:1.95}
+aside{background:#182123;color:#dbe2df;position:fixed;right:0;top:0;bottom:0;width:clamp(350px,32vw,600px);display:flex;flex-direction:column;box-shadow:-5px 0 20px #10171212;z-index:5}
+[hidden]{display:none!important}
+.sidehead{padding:17px 15px}
+aside button,aside .btn,aside input{background:#263234;color:white;border-color:#495557;padding:6px 9px;font-size:13px}
+aside button:hover,aside .btn:hover{background:#425050}
+aside input{width:96px}
+aside p{padding:0 15px 14px;font-size:12px;color:#a4b6b3}
+#code{overflow:auto;flex:1;font:13px/1.8 ui-monospace,monospace;white-space:pre;tab-size:10;padding-bottom:20px}
+#code div{width:max-content;min-width:100%}
+#code div:hover,#code div.active{background:#3a4546}
+#code b{position:sticky;left:0;display:inline-block;text-align:right;padding:0 8px;background:#202c2e;color:#829392;width:52px;margin-right:10px;font-weight:400;user-select:none}
+#code span{color:#ffb091}
+#code em{font-style:normal;color:#9bdbd2}
+body.open{margin-right:clamp(350px,32vw,600px)}
+body.open .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:1450px){body.open .grid{grid-template-columns:repeat(var(--cols),minmax(0,1fr))}body.open .cardtop{flex-wrap:wrap}}
+@media(max-width:1080px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stat{gap:12px}.stat a{margin:0 10px}body.open{margin:0}aside{width:min(100%,500px)}}
+@media(max-width:650px){header small,header i,.navlabel,header svg{display:none}header b{white-space:nowrap;font-size:12px}header{gap:6px}header button{padding:7px;font-size:12px}header{padding:10px}.grid{gap:6px}.cardtop,.foot{font-size:11px;padding:7px 5px;flex-wrap:wrap}.grid,body.open .grid{grid-template-columns:1fr}nav{gap:6px}input{width:165px}select{max-width:145px}.title{gap:6px}h1{font-size:19px}.stat strong{font-size:16px}.tools{margin-top:6px}.stat div{min-width:26%}}
+
+.frame canvas{width:100%;height:100%;display:block;pointer-events:none}
+.frame .loading{position:absolute;inset:45% 0 auto;text-align:center;color:#666}
+.cardtop button{padding:0;border:0;font-weight:600;background:none}
+.focus article:not(.large){display:none}
+.grid.focus{display:block}
+.large{margin:auto;max-width:min(80vh,100%)}
+</style>
+<header>
+<svg viewBox="0 0 40 40" fill="#f8835e"><path d="M2 30C13 29 6 20 18 18L23 23C19 32 11 35 2 30M19 16Q38 -3 38 3Q39 6 25 22Z"/></svg>
+<strong>Brush</strong><i></i><b>插画转写图集</b><small id="total"></small><span class="grow"></span>
+<button id="drawer" aria-expanded="false" aria-controls="side">&lt;/&gt;　Brush 源码</button>
+</header>
+<main>
+<nav>
+<select id="game" aria-label="按游戏筛选"></select>
+<input id="query" type="search" placeholder="搜索画师、角色标签、编号" aria-label="搜索">
+<span class="grow"></span>
+<select id="order" aria-label="排序"><option value="game">固定样例顺序</option><option value="size">Brush 从小到大</option><option value="strokes">笔画从多到少</option><option value="dice">Dice 从高到低</option></select>
+<div class="flex"><button id="prev" aria-label="上一张">←</button><span class="counter" id="pos"></span><button id="next" aria-label="下一张">→</button></div>
+</nav>
+<div id="strip"></div>
+<p id="empty" hidden>没有符合条件的插画。<button id="clear">清空筛选</button></p>
+<section id="result">
+<div class="title">
+<h1 id="name"></h1><span id="post" class="id"></span><a id="artist" target="_blank" rel="noreferrer"></a>
+<span class="grow"></span>
+<div class="tools">
+
+<button id="minus" aria-label="缩小">−</button><span class="zoom" id="level">100%</span><button id="plus" aria-label="放大">＋</button>
+<button id="reset">复位</button></div>
+</div>
+<div id="cards" class="grid"></div>
+<div class="stat" id="stats"></div>
+<p class="help">滚轮同步缩放，拖动平移，双击复位。点击第三栏标题放大，展开源码可定位该版本笔画。方向键切换作品。<br>
+02 对比 Lineart Fine 提线与像素清洗。03 始终从清洗稿提取笔画，切换 B2 和 V4 时实时重绘。两栏独立预览。下方统计均为 V4，Dice 参照清洗稿。<br>
+Dice 使用 Python 参考渲染器在 960 × 960 下计算。插画权利归各原作者，仅供本地研究。<a id="source" target="_blank" rel="noreferrer">查看来源记录 ↗</a></p>
+</section>
+</main>
+<aside hidden id="side">
+<div class="sidehead"><select id="version" aria-label="源码版本" style="color:#182123;max-width:132px"><option value="final">V4 保峰谷</option><option value="dense">B2 密集笔画</option></select><span class="grow"></span><button id="copy">复制</button><a class="btn" id="save">下载</a><button id="close" aria-label="收起源码">✕</button></div>
+<p id="codeInfo"></p>
+<div class="sidehead"><input id="jump" type="number" min="1" placeholder="笔号"><button id="go">定位</button><small id="legend">W 线宽　O 起点　G 位移</small></div>
+<div id="code"></div>
+</aside>
+<script>
+'use strict';
+const data=/*DATA*/;
+const $=id=>document.getElementById(id);
+const games=[...new Set(data.map(d=>d.game))];
+$('total').textContent=games.length+' 款游戏　/　'+data.length+' 幅作品';
+$('game').add(new Option('全部游戏 · '+data.length,''));
+for(const g of games)$('game').add(new Option(g+' · '+data.filter(x=>x.game===g).length,g));
+let objectURL,denseURL,denseText='';
+const denseMode=()=>$('version').value==='dense';
+let list=[],item,zoom=1,x=0,y=0,drag,raw='';
+const num=n=>n.toLocaleString('en-US');
+const bytes=n=>n>=1048576?(n/1048576).toFixed(2)+' MiB':(n/1024).toFixed(1)+' KiB';
+const pct=v=>(100*v).toFixed(2)+'%';
+/*ENGINE*/
+let selected=0,clean=true;
+const count=()=>denseMode()?item.denseStrokes:item.strokes;
+function highlight(n){
+ selected=n;
+ document.querySelectorAll('.trace').forEach(el=>el.remove());
+ $('code').querySelector('.active')?.classList.remove('active');
+ const stroke=layers[denseMode()?'B2':'B6A']?.[n-1];
+ if(!stroke)return;
+ const points=spline(stroke.points,stroke.radii);
+ const coords=points.map(([a,b])=>a.toFixed(2)+','+b.toFixed(2)).join(' ');
+ const [a,b]=points[0];
+ document.querySelectorAll('.frame').forEach(frame=>{
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('class','trace');
+    svg.setAttribute('viewBox','0 0 960 960');
+    svg.innerHTML='<polyline points="'+coords+'" stroke="#f34c23" fill="none" stroke-linecap="round" stroke-width="2.5" vector-effect="non-scaling-stroke"/><circle cx="'+a+'" cy="'+b+'" r="4" stroke="white" stroke-width="1" fill="#d72b12"/>';
+    frame.append(svg);
+ });
+ $('jump').value=n;
+ $('code').children[n+1]?.classList.add('active');
+ transform();
+}
+
+function filter(){
+ const q=$('query').value.trim().toLowerCase();
+ list=data.filter(d=>(!$('game').value||d.game===$('game').value)&&[d.game,d.artist,d.characters,d.id].join(' ').toLowerCase().includes(q));
+ const k=$('order').value;
+ if(k!=='game')list.sort((a,b)=>k==='size'?a.sizes['V4.brush']-b.sizes['V4.brush']:b[k]-a[k]);
+ $('strip').replaceChildren();
+ list.forEach((d,i)=>{
+   const b=document.createElement('button');
+   b.title=d.game+' · '+d.artist+' #'+d.id;
+   b.innerHTML='<img loading="lazy" alt="" src="'+d.id+'/thumb.jpg">';
+   b.onclick=()=>select(i);
+   $('strip').append(b);
+ });
+ select(0);
+}
+function select(i){
+ $('empty').hidden=!!list.length;
+ $('result').hidden=!list.length;
+ $('pos').textContent=(list.length?i+1:0)+' / '+list.length;
+ $('prev').disabled=$('next').disabled=list.length<2;
+ if(!list.length){toggle(false);$('drawer').disabled=true;return}
+ $('drawer').disabled=false;
+ selected=0;item=list[i];
+ const d=item;
+ [...$('strip').children].forEach((b,n)=>b.setAttribute('aria-current',n===i));
+ const b=$('strip').children[i];
+ $('strip').scrollLeft=b.offsetLeft-$('strip').offsetLeft-$('strip').clientWidth/2+b.offsetWidth/2;
+ $('name').textContent=d.game;
+ $('post').textContent='#'+d.id;
+ $('artist').textContent='@'+d.artist+' ↗';
+ $('artist').title=d.characters;
+ const url='https://danbooru.donmai.us/posts/'+d.id;
+ $('source').href=url;
+ const pix=d.source.match(/piximg\.net\/.*\/(\d+)_p\d+/);
+ $('artist').href=pix?'https://www.pixiv.net/artworks/'+pix[1]:(/^https:\/\//.test(d.source)?d.source:url);
+ const size=d.sizes['V4.brush'];
+ $('stats').innerHTML=[['V4 笔画',num(d.strokes)],['V4 大小',bytes(size)],['相对 B2 节省',pct(1-size/d.sizes['extracted.brush'])],['o200k_base',num(d.tokens)+' tokens'],['重绘 Dice',pct(d.dice)]].map(([label,value])=>'<div><small>'+label+'</small><strong>'+value+'</strong></div>').join('')+'<a class="finalLink" download="'+d.id+'.brush">↓　下载 V4.brush</a>';
+ raw='';denseText='';layers={};
+ reset();render();
+ if(denseURL)URL.revokeObjectURL(denseURL);
+ denseURL=null;
+ loadCode();
+}
+function render(){
+ const d=item;
+ const dense=denseMode();
+ const stages=[['彩色原图',d.original,d.dimensions.join(' × ')],
+   ['提取线稿',clean?'clean.png':'line.png','1024 × 1024'],
+   ['画笔提取',null,dense?'B2':'B6A',dense?'extracted.brush':'V4.brush']];
+ if(focusKind)focusKind=stages[2][2];
+ $('cards').style.setProperty('--cols',stages.length);
+ $('cards').innerHTML=stages.map(([label,file,desc,brush],i)=>{
+   const url=d.id+'/'+file,size=d.sizes[brush||file];
+   const title='<span class="number">0'+(i+1)+'</span>'+label;
+   const heading=brush?'<button class="enlarge" data-label="画笔提取" data-kind="'+desc+'">'+title+' ⤢</button>':'<a target="_blank" href="'+url+'">'+title+'</a>';
+   const view=brush?'<canvas data-kind="'+desc+'" aria-label="'+label+'"></canvas><span class="loading">读取笔画…</span>':'<img alt="'+label+'" draggable="false" src="'+url+'">';
+   const link=desc==='B2'?'<a href="#" id="openDense">B2.brush 〈/〉</a>':'<a class="finalLink" download="'+d.id+'.brush">V4.brush ↓</a>';
+   const foot=brush?link+'<span>'+num(count())+' 笔 · 实时绘制</span>':'<span>'+desc+'</span><a target="_blank" href="'+url+'">'+file.split('.').pop().toUpperCase()+' ↗</a>';
+   const control=i===0?'':'<label><input type="checkbox" id="'+(brush?'compact':'clean')+'" '+((brush?!dense:clean)?'checked':'')+'>'+(brush?'V4 清洗压缩':'像素清洗')+'</label>';
+   return '<article><div class="cardtop">'+heading+control+'<span class="size" title="'+num(size)+' B">'+bytes(size)+'</span></div><div class="frame">'+view+'</div><div class="foot">'+foot+'</div></article>';
+ }).join('');
+ for(const button of document.querySelectorAll('.enlarge')){
+   button.onclick=()=>{focusKind=focusKind===button.dataset.kind?'':button.dataset.kind;resizeCards()};
+ }
+ resizeCards();
+ $('clean').onchange=e=>{clean=e.target.checked;render()};
+ $('compact').onchange=e=>{$('version').value=e.target.checked?'final':'dense';changeVersion()};
+ if($('openDense'))$('openDense').onclick=e=>{e.preventDefault();toggle(true)};
+ updateLinks();transform();if(selected)highlight(selected);
+}
+function updateLinks(){
+ document.querySelectorAll('.finalLink').forEach(a=>{
+    if(objectURL&&raw)a.href=objectURL;
+    else a.removeAttribute('href');
+ });
+}
+function transform(){
+ x=Math.max(1-zoom,Math.min(0,x));y=Math.max(1-zoom,Math.min(0,y));
+ document.querySelectorAll('.frame img,.trace').forEach(el=>{
+   el.style.transform='translate('+x*100+'%,'+y*100+'%) scale('+zoom+')';
+ });
+ $('level').textContent=Math.round(100*zoom)+'%';
+ $('minus').disabled=zoom===1;$('plus').disabled=zoom>=MAX_ZOOM;requestPaint();
+}
+function scale(f,u=.5,v=.5){
+ const z=Math.max(1,Math.min(MAX_ZOOM,zoom*f));
+ x=u-(u-x)*z/zoom;y=v-(v-y)*z/zoom;zoom=z;transform();
+}
+function reset(){zoom=1;x=y=0;transform()}
+$('cards').addEventListener('wheel',e=>{
+ const frame=e.target.closest('.frame');if(!frame)return;
+ e.preventDefault();const box=frame.getBoundingClientRect();
+ scale(Math.exp(-Math.sign(e.deltaY)*.2),(e.clientX-box.left)/box.width,(e.clientY-box.top)/box.height);
+},{passive:false});
+$('cards').onpointerdown=e=>{
+ const f=e.target.closest('.frame');if(!f)return;
+ f.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,x,y,f.clientWidth];
+};
+$('cards').onpointermove=e=>{
+ if(!drag)return;
+ x=drag[2]+(e.clientX-drag[0])/drag[4];y=drag[3]+(e.clientY-drag[1])/drag[4];transform();
+};
+$('cards').onpointercancel=$('cards').onpointerup=()=>drag=null;
+$('cards').ondblclick=e=>{if(e.target.closest('.frame'))reset()};
+$('reset').onclick=reset;$('minus').onclick=()=>scale(.8);$('plus').onclick=()=>scale(1.25);
+
+function move(n){if(list.length)select((list.indexOf(item)+n+list.length)%list.length)}
+$('next').onclick=()=>move(1);$('prev').onclick=()=>move(-1);
+$('game').onchange=$('order').onchange=$('query').oninput=filter;
+$('clear').onclick=()=>{$('game').value=$('query').value='';filter()};
+function toggle(open){
+ $('side').hidden=!open;document.body.classList.toggle('open',open);
+ $('drawer').setAttribute('aria-expanded',open);
+ if(open)displayCode();else highlight(0);
+}
+$('drawer').onclick=()=>toggle($('side').hidden);$('close').onclick=()=>toggle(false);
+function loadCode(){
+ $('code').textContent='读取中…';$('copy').disabled=true;
+ if(!$('side').hidden)displayCode();
+ for(const [file,kind] of [['v4','B6A'],['extracted','B2']]){
+   const id=item.id,script=document.createElement('script');script.src=id+'/'+file+'.js';
+   script.onload=()=>script.remove();
+   script.onerror=()=>{
+     if(item.id===id&&layers[kind]===undefined&&denseMode()===(kind==='B2')){
+       const msg='缺少 '+file+'.js，请完整解压图集';
+       document.querySelector('canvas[data-kind="'+kind+'"] + .loading').textContent=msg;
+       $('code').textContent=msg;
+     }
+     script.remove();
+   };
+   document.body.append(script);
+ }
+}
+function showCode(id,text){
+ if(id!==item.id)return;
+ if(!raw){
+   if(objectURL)URL.revokeObjectURL(objectURL);
+   objectURL=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'}));
+   raw=text;updateLinks();loadLayer('B6A',text);
+ }
+ if(!$('side').hidden&&!denseMode())displayCode();else if(selected)highlight(selected);
+}
+function changeVersion(){
+ selected=0;render();
+ if(!$('side').hidden)displayCode();
+}
+$('version').onchange=changeVersion;
+function displayCode(){
+ const dense=denseMode(),text=dense?denseText:raw;
+ $('copy').disabled=!text;
+ $('jump').value='';$('jump').max=count();
+ $('save').removeAttribute('href');
+ $('legend').textContent=dense?'W 逐点线宽　G 坐标':'W 线宽　O 起点　G 位移';
+ $('save').download=item.id+(dense?'-B2':'')+'.brush';
+ const file=dense?'extracted.brush':'V4.brush';
+ $('codeInfo').textContent='#'+item.id+'　'+num(count())+' 笔　'+num(item.sizes[file])+' B · 点击行高亮当前路径，再点取消';
+ if(!text){
+   $('code').textContent='读取中…';
+   return;
+ }
+ $('save').href=dense?denseURL:objectURL;
+ const code=$('code');
+ code.replaceChildren();
+ text.slice(0,-1).split('\n').forEach((line,i)=>{
+   const row=document.createElement('div'),number=document.createElement('b');
+   number.textContent=i<2?'':i-1;
+   row.append(number);
+   if(i<2||dense)row.append(line);
+   else{
+    const [w,o,g]=line.split('\t'),width=document.createElement('span'),origin=document.createElement('em');
+    width.textContent=w;origin.textContent=o;row.append(width,'\t',origin,'\t',g);
+   }
+   if(i>=2){
+     row.style.cursor='pointer';
+     row.onclick=()=>highlight(selected===i-1?0:i-1);
+   }
+   code.append(row);
+ });
+ code.scrollTop=code.scrollLeft=0;
+ if(selected){highlight(selected);code.children[selected+1].scrollIntoView({block:'center'})}
+}
+function showDense(id,text){
+ if(item.id!==id||denseText)return;
+ denseText=text;loadLayer('B2',text);
+ denseURL=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'}));
+ if(denseMode()&&!$('side').hidden)displayCode();
+}
+$('go').onclick=()=>{
+ const n=Number($('jump').value);
+ if(!Number.isInteger(n)||n<1||n>count())return;
+ const row=$('code').children[n+1];if(!row)return;
+ $('code').querySelector('.active')?.classList.remove('active');highlight(n);row.scrollIntoView({block:'center'});
+};
+$('copy').onclick=async()=>{
+ const text=denseMode()?denseText:raw;let ok=false;
+ try{await navigator.clipboard.writeText(text);ok=true}catch{
+ const ta=document.createElement('textarea');ta.value=text;document.body.append(ta);ta.select();ok=document.execCommand('copy');ta.remove()}
+ $('copy').textContent=ok?'已复制':'请下载';setTimeout(()=>$('copy').textContent='复制',1500);
+};
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){if(!$('side').hidden)toggle(false);else{focusKind='';resizeCards()}}
+ if(e.target===$('jump')&&e.key==='Enter')$('go').click();
+ if(['INPUT','SELECT'].includes(e.target.tagName))return;
+ if(e.key==='ArrowRight')move(1);if(e.key==='ArrowLeft')move(-1);
+});
+filter();
+</script>
+</html>

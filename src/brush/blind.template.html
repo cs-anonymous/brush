@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brush · 观感盲评</title>
+<style>
+*{box-sizing:border-box}body{background:#f5f4ef;color:#163e35;margin:0;font:15px/1.6 system-ui,sans-serif}
+main{width:min(1150px,96%);margin:1.2rem auto}header,.tools,nav{display:flex;flex-wrap:wrap;align-items:center;gap:9px}h1{font:700 26px Georgia;margin:0 auto 0 0}
+button,select{color:inherit;border-radius:6px;border:1px solid #bccdc5;padding:7px 12px;background:white;font:inherit;cursor:pointer}button:hover,.on{background:#125646;color:white}
+figure{position:relative;margin:0;min-width:0;border-radius:10px;overflow:hidden;background:white}figcaption{padding:5px 14px;font-weight:bold;background:#dfebe4}
+.pics{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}img{display:block;width:100%;max-width:min(100%,58vh);margin:auto;cursor:zoom-in;transform-origin:50% 50%}.frame{overflow:hidden}
+#ratings{display:flex;flex-wrap:wrap;gap:8px;margin:9px 0}footer,#info{font-size:13px;color:#537167;margin:15px 0}a{color:inherit}#ratings button{flex:1;white-space:nowrap}#counter{font-weight:700}
+@media(max-width:650px){main{font-size:13px}.pics{gap:4px}button,select{padding:5px 8px}h1{width:100%}#ratings button{flex:auto}}
+</style>
+<main><header><h1>Brush  /  观感盲评</h1><span id="counter"></span><button id="download">导出评分 TSV</button></header>
+<p>只看重建和原图有多像。优先看人物表情、物体关系、线条和整体风格。点击局部可同步放大，再点恢复。评分前隐藏档名、Token 和图像指标。</p>
+<div class="tools"><select id="choice" aria-label="作品"></select><span id="progress"></span><button id="back">上一组</button><button id="skip">跳过</button></div>
+<div class="pics"><figure><figcaption>原图</figcaption><div class="frame"><img id="ref" alt="原图"></div></figure><figure><figcaption>重建</figcaption><div class="frame"><img id="test" alt="待评重建图"></div></figure></div>
+<div id="ratings"></div>
+<div id="info"></div>
+<footer>观感分为 1 至 5 级。每组独立打分，重复的画谱只评一次。评分只保存在当前浏览器，建议导出留存。<br>
+Wikipe-tan 经简化、量化与渲染，原作者 Kasuga、矢量重绘 Editor at Large，<a href="https://commons.wikimedia.org/wiki/File:Wikipe-tan_full_length.svg">原作</a>和改编采用 <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>。DemonDays64 宴会图为 CC0，Open Clip Art 的 Dirk Struve、AbiClipart 插画为公有领域，Wacom 笔迹遵循 Apache 2.0。</footer></main>
+<script>
+const sets=/*BLIND*/;
+const $=x=>document.getElementById(x), key='brush-human-v1-'+sets.version;
+let order=sets.rows.map((_,i)=>i),ratings={},cursor=0,zoom=false;
+for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
+try{const old=JSON.parse(localStorage.getItem(key));if(old){order=old.order;ratings=old.ratings}}catch{}
+const row=()=>sets.rows[order[cursor]];
+function reset(){zoom=false;for(const i of [$('test'),$('ref')])i.style.transform='none'}
+function show(){
+ reset();let r=row();
+ $('ref').src=sets.refs[r.name];$('test').src=r.image;$('choice').value=r.name;
+ $('progress').textContent='第 '+(cursor+1)+' / '+order.length+' 组';
+ $('counter').textContent='已评 '+Object.keys(ratings).length+' 组';
+ [...$('ratings').children].forEach((b,i)=>b.classList.toggle('on',ratings[order[cursor]]?.rating===i+1));
+ $('info').textContent=ratings[order[cursor]]?'已记录，可重新评分。':'点选分数后自动进入下一组。';
+}
+function move(step){cursor=(cursor+step+order.length)%order.length;show()}
+for(const [i,text] of ['1  差别很大','2  关键细节缺失','3  整体相似','4  细微差异','5  几乎相同'].entries()){
+ const b=document.createElement('button');b.textContent=text;b.onclick=()=>{
+ ratings[order[cursor]]={rating:i+1,width:Math.round($('test').getBoundingClientRect().width/(zoom?3:1)),zoom:zoom?3:1};
+ let saved=true;try{localStorage.setItem(key,JSON.stringify({order,ratings}))}catch{saved=false}
+ const next=order.findIndex((v,j)=>j>cursor&&!ratings[v]);
+ cursor=next>=0?next:Math.max(0,order.findIndex(v=>!ratings[v]));show();
+ if(Object.keys(ratings).length===order.length)$('info').textContent='全部评完，可导出。';
+ if(!saved)$('info').textContent='浏览器未允许存储，请在离开前导出。'
+ };$('ratings').append(b)
+}
+for(const [name,title] of Object.entries(sets.names))$('choice').add(new Option(title,name));
+$('choice').onchange=()=>{const match=i=>sets.rows[i].name===$('choice').value;let j=order.findIndex(i=>match(i)&&!ratings[i]);cursor=j<0?order.findIndex(match):j;show()};
+$('back').onclick=()=>move(-1);$('skip').onclick=()=>move(1);
+for(const img of [$('test'),$('ref')])img.onclick=e=>{
+ const box=img.getBoundingClientRect();if(zoom)return reset();zoom=true;
+ for(const i of [$('test'),$('ref')]){i.style.transformOrigin=(e.clientX-box.x)*100/box.width+'% '+(e.clientY-box.y)*100/box.height+'%';i.style.transform='scale(3)'}
+};
+$('download').onclick=()=>{
+ const lines=['sample\tvariant\trating_1_to_5\tview_css_px\tzoom'];
+ for(const idx of order){let r=sets.rows[idx],a=ratings[idx];if(a)lines.push([r.name,r.label,a.rating,a.width,a.zoom].join('\t'))}
+ const el=document.createElement('a');el.href=URL.createObjectURL(new Blob([lines.join('\n')+'\n'],{type:'text/tab-separated-values'}));el.download='brush-human.tsv';el.click();setTimeout(()=>URL.revokeObjectURL(el.href),2000)
+};
+const first=order.findIndex(i=>!ratings[i]);if(first>=0)cursor=first;show()
+</script></html>

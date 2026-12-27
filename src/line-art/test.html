@@ -1,0 +1,29 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>从图片到线稿 · 八组对照</title>
+<style>
+body{margin:3% auto;width:94%;max-width:1460px;color:#233042;background:#f3f2ef;font:16px/1.65 system-ui}
+h1{font-size:clamp(24px,4vw,42px);margin-bottom:0}h2{font-size:21px;margin:0}
+a{color:#00645b}nav{display:flex;gap:1rem;flex-wrap:wrap;padding:10px 0}
+header{position:sticky;top:0;background:#233042;color:white;display:grid;grid-template-columns:repeat(3,1fr);text-align:center;padding:8px 0;font-size:clamp(12px,2vw,16px)}
+article{margin:32px 0;scroll-margin-top:65px}img{width:100%;display:block}p{margin:8px 0 14px}
+small{color:#526172}article a{margin-right:18px}article div{background:white}
+</style>
+<h1>从图片到线稿</h1><p>八组输入，同一尺寸。点击三联图查看原尺寸，或单独打开黑白结果。两列模型各推理一次，未修线。</p>
+<nav></nav><header><span>输入</span><span>Lineart Anime</span><span>Lineart Fine</span></header><main></main>
+<script>
+const items=[
+['yae','原神 · 八重神子','彩色画布预览','观察书封、袖口和尾巴。中图省略了书封图案，右图保留更多细节，也勾出了灰底边界。',''],
+['9344357','原神 · 三格插画','elinanoodles','对比第三格的眼睛。中图漏掉了瞳孔和睫毛，右图保留了主要表情。','https://www.pixiv.net/artworks/124792089'],
+['photo','NASA · Eileen Collins','scikit-image astronaut','注意宇航服和头发的密集纹理，背景也会被提取。','https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.astronaut'],
+['12595683','终末地 · 角色立绘','canxue_huanxiang','纸色消失，检查刘海覆盖的眼睛和头饰。','https://danbooru.donmai.us/posts/12595683'],
+['8676015','绝区零 · 星见雅','clearite','原图已有细线，重点看刀柄和腰带。','https://twitter.com/Clearite/status/1875965474300911954'],
+['9775430','鸣潮 · 椿与漂泊者','dl_(dl_6ix)','观察头发、手指及左上角题字，比较粗细变化。','https://twitter.com/__de_la/status/1866075998493782083'],
+['12399251','原神 · 双人近景','nuwy333','比较右侧深色蝴蝶结与眼部。','https://x.com/NW_338/status/2111422348222140593'],
+['8653296','绝区零 · 对话漫画','the_freakin_yui','中图把黑色椭圆眼睛删掉了，右图保留外轮廓。','https://twitter.com/the_freakin_yui/status/1873659821603651777']
+];
+for(const [id,name,credit,note,url] of items){
+ const src='results/'+id;
+ document.querySelector('nav').insertAdjacentHTML('beforeend','<a href="#s'+id+'">'+name.split(' · ').pop()+'</a>');
+ document.querySelector('main').insertAdjacentHTML('beforeend',`<article id="s${id}"><h2>${name}</h2><small>${url?'<a href="'+url+'">'+credit+'</a>':credit}</small><p>${note}</p><div><a href="${src}.png" style="margin:0"><img width="3072" height="1024" style="height:auto" loading="lazy" src="${src}.png" alt="${name}及两种提线结果"></a></div><a href="${src}-1.png">Anime 单图</a><a href="${src}-2.png">Fine 单图</a></article>`);
+}
+</script><footer>本地研究对照 · 作品权利归各原作者</footer></html>

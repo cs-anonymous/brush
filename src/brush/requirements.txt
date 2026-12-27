@@ -1,0 +1,10 @@
+numpy>=2.0,<2.4
+scipy>=1.13,<1.17
+opencv-python-headless>=4.10,<5.1
+pillow>=10
+scikit-image==0.25.2
+tiktoken==0.13.0
+protobuf==3.20.3
+universal_ink_library @ https://codeload.github.com/Wacom-Developer/universal-ink-library/zip/5deec06a4d87d116a74c3f0d52040a77033d40bc
+cairocffi==1.7.1
+CairoSVG==2.9.1

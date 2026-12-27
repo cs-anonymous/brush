@@ -1,0 +1,67 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Brush · 共享边界实验</title>
+<style>
+body{font:15px/1.6 system-ui;margin:2vw auto;max-width:1500px;padding:0 2vw;color:#192b3c;background:#f4f5f7}
+header,nav{display:flex;gap:12px;flex-wrap:wrap;align-items:center}h2{margin:0 auto 0 0}button,select{padding:8px;border:1px solid #ccd5dd;border-radius:8px;background:white;color:inherit;font:inherit;cursor:pointer}main{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}article{background:white;border-radius:12px;padding:12px;min-width:0}canvas{width:100%;display:block;touch-action:none;cursor:crosshair}b{color:#056d71}small{color:#526578}#read{overflow-wrap:anywhere} @media(max-width:720px){main{grid-template-columns:1fr}}
+</style>
+<header><h2>Brush　共享边界实验</h2><button id="prev">←</button><select id="pick"></select><button id="next">→</button><button id="reset">复位</button></header>
+<p>色彩仅用于区分闭合面，白色表示没有被有界面覆盖。红线是参与围面的虚边。滚轮同步缩放，拖动平移，点击右图检查共享路径。</p>
+<nav><label>左图 <select id="stage"><option value="0">原始中心线</option><option value="1" selected>3 px 全接</option><option value="2">8 px 全接</option></select></label><label><input type="checkbox" id="bridge" checked>标记虚边</label><small>右图固定为 3 px 端点筛选</small></nav>
+<main><article><b></b><canvas></canvas></article><article><b></b><canvas></canvas></article></main>
+<div id="read"></div>
+<script>
+const data=/*DATA*/,el=id=>document.getElementById(id),pick=el('pick'),cs=[...document.querySelectorAll('canvas')];
+let obj,idx=0,scale=1,x=0,y=0,ink,views=[],drag,selected=-1;
+data.forEach((r,i)=>pick.add(new Option((i+1)+' · '+r.game+' #'+r.id,i)));
+function load(i){
+ idx=(i+data.length)%data.length;pick.value=idx;obj=null;el('read').textContent='读取中…';
+ const s=document.createElement('script');s.src=data[idx].id+'.js';s.onload=()=>s.remove();document.body.append(s)
+}
+function segment(p,e){const [a,b]=obj.edges[e];p.moveTo(...obj.nodes[a]);p.lineTo(...obj.nodes[b])}
+function show(id,v){
+ if(id!==data[idx].id)return;obj=v;ink=new Path2D();for(let i=0;i<v.paths.length;i++)segment(ink,i);
+ views=[];selected=-1;el('read').textContent='';reset()
+}
+function get(j){
+ if(views[j])return views[j];
+ const gaps=new Path2D(),use=new Uint8Array(obj.edges.length),faces=obj.faces[j].map(rings=>{
+ const p=new Path2D();
+ for(const ring of rings){
+ ring.forEach((v,k)=>{const e=Math.abs(v)-1,a=obj.nodes[obj.edges[e][v<0?1:0]];
+ if(k)p.lineTo(...a);else p.moveTo(...a);
+ if(!use[e]++&&e>=obj.paths.length)segment(gaps,e)
+ });p.closePath()}
+ return p});
+ return views[j]={faces,gaps,use}
+}
+function draw(){
+ if(!obj)return;
+ cs.forEach((c,i)=>{
+ const j=i?3:+el('stage').value,d=data[idx].stages[j],v=get(j);
+ c.previousElementSibling.textContent=(i?'筛选后':el('stage').selectedOptions[0].text)+'　'+d.faces+' 面 · '+d.bridges+' 虚边 · '+(100*d.coverage).toFixed(1)+'% 覆盖';
+ const n=c.width=c.height=Math.round(c.clientWidth*2),g=c.getContext('2d');g.setTransform(n*scale/960,0,0,n*scale/960,-n*x/960,-n*y/960);
+ v.faces.forEach((p,k)=>{g.fillStyle=i&&k===selected?'#ffab16':'hsl('+k*137.508+' 65% 79%)';g.fill(p,'evenodd')});
+ g.lineWidth=.95/Math.sqrt(scale);g.strokeStyle='#273345';g.stroke(ink);
+ if(el('bridge').checked){g.lineWidth=2.5/Math.sqrt(scale);g.strokeStyle='#d51e36';g.stroke(v.gaps)}
+ })
+}
+function reset(){scale=1;x=y=0;draw()}
+cs.forEach((c,i)=>{
+ c.onwheel=e=>{e.preventDefault();let z=Math.min(64,Math.max(1,scale*Math.exp(-e.deltaY*.002)));x+=(z/scale-1)*(x+960*e.offsetX/c.clientWidth);y+=(z/scale-1)*(y+960*e.offsetY/c.clientHeight);scale=z;if(z===1)x=y=0;draw()};
+ c.onpointerdown=e=>{drag=[e.clientX,e.clientY,x,y];c.setPointerCapture(e.pointerId)};
+ c.onpointermove=e=>{if(!drag)return;x=drag[2]+(drag[0]-e.clientX)*960/c.clientWidth;y=drag[3]+(drag[1]-e.clientY)*960/c.clientHeight;draw()};
+ c.onpointercancel=()=>drag=null;
+ c.onpointerup=e=>{
+ if(!drag)return;const click=Math.hypot(drag[0]-e.clientX,drag[1]-e.clientY)<4;drag=null;if(!click||!i||!obj)return;
+ const g=c.getContext('2d'),v=get(3);
+ selected=v.faces.findIndex(p=>g.isPointInPath(p,e.offsetX*c.width/c.clientWidth,e.offsetY*c.height/c.clientHeight,'evenodd'));
+ if(selected<0)el('read').textContent='此处没有闭合面。';
+ else{
+ const ids=obj.faces[3][selected].flat().map(q=>Math.abs(q)-1),real=ids.filter(q=>q<obj.paths.length);
+ const names=[...new Set(real.map(q=>obj.paths[q][0]))];
+ el('read').textContent='面 #'+selected+'　虚边 '+(ids.length-real.length)+' 条，和相邻面共享 '+real.filter(q=>v.use[q]===2).length+' 段采样边。来源 V4 笔画编号（从 0 开始） '+names.join('、')
+ }draw()
+ }
+});
+el('prev').onclick=()=>load(idx-1);el('next').onclick=()=>load(idx+1);pick.onchange=()=>load(+pick.value);el('reset').onclick=reset;el('stage').onchange=el('bridge').onchange=window.onresize=draw;load(0)
+</script></html>
