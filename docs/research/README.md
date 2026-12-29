@@ -1,6 +1,14 @@
 # 从图像到绘画过程的文献调研
 
-[工程目标](README.md) · [Brush 设计与实验](DESIGN.md)
+[文档目录](../README.md) · [当前工作流](../studio.md)
+
+本文保留原调研时间和判断。另见[早期转写研究](../history/compact.md#related_work)、[Fill 调研](../history/fill.md#fill)和[遮挡设计](../design/occlusion.md)。
+
+### 引文数据
+
+[brush-order.bib](brush-order.bib) · [fill.bib](fill.bib) · [process.bib](process.bib) · [references.bib](references.bib) · [references.jsonl](references.jsonl) · [related.bib](related.bib) · [scale-papers.bib](scale-papers.bib) · [tween.bib](tween.bib)
+
+[工程目标](../history/product.md#overview) · [Brush 设计与实验](../format/b6a.md)
 
 这三个问题可以用同一张画检验。给定一张人物照片，先决定哪些明暗边缘值得画。拿到线稿后，再判断一根发丝穿过另一根时应接到哪一端。最后才是安排先画头部还是先画衣服。三个阶段分别交付**线稿像素、可编辑路径、绘制计划**，验收方法也不同。
 
@@ -21,7 +29,7 @@
 |[MixSA，2025 预印本](https://arxiv.org/abs/2501.00816)|借助参考草图和扩散模型的注意力机制控制纹理密度及风格。|适合手头有喜欢的线稿样例、允许一定重绘的情况。应单独检查身份与细节偏移。|
 |[Learning to Simplify，2016](https://esslab.jp/~ess/research/sketch/) · [Mastering Sketching，2018](https://esslab.jp/~ess/research/sketch_master/) · [代码](https://github.com/bobbens/sketch_simplification)|从多次试探、重叠的草稿中选出干净主线，后续工作利用额外未配对数据和对抗训练。|适合铅笔草稿。直接套在成稿上也可能删掉有意保留的发丝。|
 
-**项目观察。** [八重神子](src/line-art/results/yae.png)、[三格插画](src/line-art/results/9344357.png)与 [NASA 人像](src/line-art/results/photo.png)的对照图从左到右为输入、Anime、Fine。Anime 省去了书封图案，也几乎漏掉第三格的眼睛。Fine 保留更多表情细节，同时把部分暗块描成细纹。人像中的背景火箭也被画了出来。对照片可优先比较 Informative Drawings 与 Fine，对漫画则值得比较整页提线和逐格提线。
+**项目观察。** 八重神子（本地 `src/line-art/results/yae.png`）、三格插画（本地 `src/line-art/results/9344357.png`）与 NASA 人像（本地 `src/line-art/results/photo.png`）的对照图从左到右为输入、Anime、Fine。Anime 省去了书封图案，也几乎漏掉第三格的眼睛。Fine 保留更多表情细节，同时把部分暗块描成细纹。人像中的背景火箭也被画了出来。对照片可优先比较 Informative Drawings 与 Fine，对漫画则值得比较整页提线和逐格提线。
 
 **验收。** 让标注者分别检查主体可辨性、关键五官保留、背景杂线和线条连续性。提线时若已经丢掉眼睛，后续路径即使完美重建这张 PNG 也无法发现漏画。
 
@@ -71,11 +79,11 @@
 
 ### 4. 从成图生成逐笔操作和分层 PSD
 
-截至 2026-12-26 的[专项调研、源码与文件核查、实验设计](PROCESS.md)覆盖 PaintsUndo / PaintsAlter、Daub、code-art、GPT‑6.3 Astra 绘画工具和 B 站案例。重点检查过程回放与最终工程能否从同一份操作记录得到。
+截至 2026-12-26 的[专项调研、源码与文件核查、实验设计](../history/product.md#process)覆盖 PaintsUndo / PaintsAlter、Daub、code-art、GPT‑6.3 Astra 绘画工具和 B 站案例。重点检查过程回放与最终工程能否从同一份操作记录得到。
 
 ## 5. 按编辑需求生成完整对象和下层
 
-2026-12-27。按用户想开关的对象决定粒度，例如“整件外套，包含所有装饰”。保留可重用的完整前景和补全后的下层。文献按 arXiv 版本引用，另核对 See-through 的官方实现，未本地运行这些模型。对照[产品流程与历史备选](PROCESS.md)。
+2026-12-27。按用户想开关的对象决定粒度，例如“整件外套，包含所有装饰”。保留可重用的完整前景和补全后的下层。文献按 arXiv 版本引用，另核对 See-through 的官方实现，未本地运行这些模型。对照[产品流程与历史备选](../history/product.md#process)。
 
 |工作|证据与适用边界|
 |---|---|
@@ -91,7 +99,7 @@
 
 ## 6. 差分插画的笔画级补间与成本
 
-2026-12-27 · [BibTeX](TWEEN.bib) · [产品流程](PROCESS.md) · [本地微基准脚本](src/brush-gallery/bench-tween.cjs)
+2026-12-27 · [BibTeX](tween.bib) · [产品流程](../history/product.md#process) · [本地微基准脚本](../../src/brush-gallery/bench-tween.cjs)
 
 **决策**　优先试验固定镜头、已有两幅成图、局部动作的循环插画。若同一动作需要反复改速度、改曲线、切换分辨率，笔画匹配的成本可以分摊。只要一次低分辨率输出时，快速像素补帧是重要竞争方案。关键帧生成费若尚未发生，也要计入总成本。
 

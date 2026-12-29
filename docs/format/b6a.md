@@ -1,6 +1,10 @@
 # Brush 技术设计、文件规范与实验
 
-[工程目标](README.md) · [文献调研](LITERATURE.md) · [定稿样本](src/line-art/strokes/compact/b6/pressure/gentle/alpha/8676015.brush)
+[文档目录](../README.md) · [当前工作流](../studio.md)
+
+**已定稿** · [文件规范](#文件规范)适用于当前 B6A。其余章节记录当时的实验和下游设想。软笔外观与 Fill 见 [Studio 工程格式](studio.md)。
+
+[工程目标](../history/product.md#overview) · [文献调研](../research/README.md) · [定稿样本](../../src/line-art/strokes/compact/b6/pressure/gentle/alpha/8676015.brush)
 
 **B6A 保峰谷版已定稿。** 一行一笔，W 描述粗细，O 保留独立的绝对起点，G 用相对位移描述路径。语义、图层、时间和颜色另存，方便在同一份笔画上尝试不同的解释与编辑。
 
@@ -34,29 +38,29 @@
 
 #### 输入和路径
 
-原生矢量工程可以直接提供部分几何信息，取决于实际保存的对象。检查过的三个 CLIP 工程中，七七符纸有 69 条矢量路径，另两个没有可用的矢量对象。[工程检查](src/brush/CLIP.md) 记录了数据和授权限制。定稿实验以输入线稿为共同起点。
+原生矢量工程可以直接提供部分几何信息，取决于实际保存的对象。检查过的三个 CLIP 工程中，七七符纸有 69 条矢量路径，另两个没有可用的矢量对象。[工程检查](../history/compact.md#clip) 记录了数据和授权限制。定稿实验以输入线稿为共同起点。
 
 彩色插画先决定哪些边缘值得画成线，再进入转写。八重神子、原神三格、照片采用 Lineart Fine 的输出，其余五幅采用灰度线稿。实验里的「输入原图」指送入 VMV 的 `*-input.png`。上游提线丢失的细节无法靠重建阶段的 Dice 发现。
 
-[VMV 2026 的公开模型](https://igl.ethz.ch/projects/involution-stroke-vectorization/) 先估计中心线，再对交叉处分支配对。[predict.py](src/line-art/strokes/predict.py) 保存匹配后的浮点折线。合成数据生成器能使用可变线宽，当前推理导出只包含路径。每条路径映射一行，包括短线，行号沿用程序遍历次序。
+[VMV 2026 的公开模型](https://igl.ethz.ch/projects/involution-stroke-vectorization/) 先估计中心线，再对交叉处分支配对。[predict.py](../../src/line-art/strokes/predict.py) 保存匹配后的浮点折线。合成数据生成器能使用可变线宽，当前推理导出只包含路径。每条路径映射一行，包括短线，行号沿用程序遍历次序。
 
 #### 有效直径
 
-[export.py](src/line-art/strokes/export.py) 根据平滑后的局部切线求法线，在中心两侧各 6 px 范围内，每 0.25 px 测一次灰度覆盖，共 49 点。比较两种估计方式，一种对连续墨量积分，另一种在相邻墨迹间的低谷截断并限制交叉点处的直径。整幅重绘后选择 Dice 较高的候选。纸色修正见 [ink_coverage.py](src/line-art/strokes/ink_coverage.py)。
+[export.py](../../src/line-art/strokes/export.py) 根据平滑后的局部切线求法线，在中心两侧各 6 px 范围内，每 0.25 px 测一次灰度覆盖，共 49 点。比较两种估计方式，一种对连续墨量积分，另一种在相邻墨迹间的低谷截断并限制交叉点处的直径。整幅重绘后选择 Dice 较高的候选。纸色修正见 [ink_coverage.py](../../src/line-art/strokes/ink_coverage.py)。
 
 坐标和直径按 1024 到 960 的比例换算。B2 每像素有 8 个坐标单位和 16 个直径单位。单点缺少切线，采用固定初值。相邻发丝、半透明笔触、描摹重叠都可能干扰估宽。
 
 #### 几何简化
 
-[fit.py](src/line-art/strokes/compact/fit.py) 的 smooth 档沿等弧长重采样，平滑时限制位移并保留端点。先用折线简化算法提议稀疏插值点，再检查实际三次样条相对平滑路径的偏离，必要时补点。几何点由 795,532 个密集点减少到 44,871 个。B6 的单轴位移范围又要求沿样条补 38 点，最终共 44,909 点。
+[fit.py](../../src/line-art/strokes/compact/fit.py) 的 smooth 档沿等弧长重采样，平滑时限制位移并保留端点。先用折线简化算法提议稀疏插值点，再检查实际三次样条相对平滑路径的偏离，必要时补点。几何点由 795,532 个密集点减少到 44,871 个。B6 的单轴位移范围又要求沿样条补 38 点，最终共 44,909 点。
 
 W 独立于几何点。直线也可以有笔锋，转弯也可以保持恒宽。几何点和宽度点分别沿各自需要的位置分配，避免每个几何点都附带一次压感采样。
 
 #### 初次重建与保峰谷拟合
 
-[B6 初始拟合](src/line-art/strokes/compact/b6/experiment.py) 从 B2 密集估宽出发，中值去毛刺，按等弧长取 101 个样本，再做高斯平滑。短笔或近似恒宽的笔只留一个值。其余笔先取两端，按显著性选内部峰谷，再按插值残差补充肩部节点。节点预算取 7、简化后原几何点数、2 加每满 8 px 的段数三者中的最小值。
+[B6 初始拟合](../../src/line-art/strokes/compact/b6/experiment.py) 从 B2 密集估宽出发，中值去毛刺，按等弧长取 101 个样本，再做高斯平滑。短笔或近似恒宽的笔只留一个值。其余笔先取两端，按显著性选内部峰谷，再按插值残差补充肩部节点。节点预算取 7、简化后原几何点数、2 加每满 8 px 的段数三者中的最小值。
 
-[保峰谷优化器](src/line-art/strokes/compact/b6/pressure/optimize.py) 固定 O、G，按原顺序遍历一次。当前笔的候选覆盖为 a，其他所有笔的合成透过率为 T，局部最终墨量为 y = 1 − T(1 − a)。T 很小时，当前笔对最终像素影响很小。这解释了为什么一个交叉点的深色区域不必让经过它的每条线都变粗。
+[保峰谷优化器](../../src/line-art/strokes/compact/b6/pressure/optimize.py) 固定 O、G，按原顺序遍历一次。当前笔的候选覆盖为 a，其他所有笔的合成透过率为 T，局部最终墨量为 y = 1 − T(1 − a)。T 很小时，当前笔对最终像素影响很小。这解释了为什么一个交叉点的深色区域不必让经过它的每条线都变粗。
 
 对同一笔尝试删除内部节点、把两端合并为恒宽、按 −6、+6、−2、+2 个直径单位试调节点。只接受代价更低的候选。前面已更新的笔画与后面尚未更新的笔画共同参与合成。保峰谷版的比较代价为
 
@@ -137,7 +141,7 @@ G 为空时为单点，必须使用恒宽 W。非空时需要偶数个分量，�
 2. 参考实现按每段弦长约 0.7 px 一步、至少三步采样，再按采样折线的累计长度归一化。用该比例查 W。圆笔半径为直径的一半。
 3. Python 参考渲染器在五倍采样画布上以 24 边形近似圆，填充相邻笔尖轮廓的凸包，按面积降采样。每笔合成一次，白底黑墨。单点画一个圆。用它做像素一致性检查，浏览器适合交互预览。
 
-解码顺序为 [alpha.py](src/line-art/strokes/compact/b6/pressure/alpha.py) → [b6.py](src/brush/b6.py) → [b3.py](src/brush/b3.py) → [brush.py](src/brush/brush.py)。转换器只负责 W 和版本头，完整校验还需解析 O、G 并执行渲染。
+解码顺序为 [alpha.py](../../src/line-art/strokes/compact/b6/pressure/alpha.py) → [b6.py](../../src/brush/b6.py) → [b3.py](../../src/brush/b3.py) → [brush.py](../../src/brush/brush.py)。转换器只负责 W 和版本头，完整校验还需解析 O、G 并执行渲染。
 
 ### 5. 最小测试向量
 
@@ -160,8 +164,8 @@ G 为空时为单点，必须使用恒宽 W。非空时需要偶数个分量，�
 
 |实验|观察|保留的设计经验|
 |---|---|---|
-|[B1 原生笔迹](src/brush/README.md)与 [B2](src/brush/B2.md)|18 幅 Wacom WILL 上，B2 全绝对坐标用 143,727 Token，逐笔选编码用 102,230，重绘像素相同|笔内可以压缩位移，跨笔保持独立|
-|[局部细节实验](src/brush/LIGHT.md)|同一幅漫画按大小删细节与手工保护脸部，整图 Dice 分别为 92.4064% 和 92.4068%，前者丢失眼睛和嘴|局部编辑需要语义选区和局部指标|
+|[B1 原生笔迹](../history/compact.md#readme)与 [B2](../history/compact.md#b2)|18 幅 Wacom WILL 上，B2 全绝对坐标用 143,727 Token，逐笔选编码用 102,230，重绘像素相同|笔内可以压缩位移，跨笔保持独立|
+|[局部细节实验](../history/compact.md#light)|同一幅漫画按大小删细节与手工保护脸部，整图 Dice 分别为 92.4064% 和 92.4068%，前者丢失眼睛和嘴|局部编辑需要语义选区和局部指标|
 |B3|密集 B2、Fine、Smooth 对输入的平均 Dice 为 66.80%、66.06%、65.21%。Smooth 的累计转角降至 B2 的 16.08%|保留平滑几何，另拟合宽度|
 |B4|恒宽、渐变、单峰三类覆盖 3,725、2,000、1,375 笔，输入 Dice 降到 64.22%|长笔需要多个峰谷|
 |B5|加号进位与 19.5 px 段长上限让几何点从 44,871 增至 46,944。相对 B4 重绘 Dice 为 99.46%|短位移虽紧凑，限制过严会产生额外控制点|
@@ -170,19 +174,19 @@ G 为空时为单点，必须使用恒宽 W。非空时需要偶数个分量，�
 
 ### 数据与模型实验
 
-[Transcoda](https://github.com/btrkeks/transcoda/tree/389cca243cb0c531281524662d86da2fe7362703) 提供了合成配对、整页转写与约束解码的参考。早期用 [Quick Draw](https://github.com/googlecreativelab/quickdraw-dataset) 轨迹合成变宽笔触，固定宽度参数、端点和笔画边界，只压缩几何。600 份密集标签共 557,983 Token。要求逐图 Dice 至少 95% 时为 481,679，放宽到 90% 时为 392,767。这组结果测的是离线标签压缩，合成宽度不代表真人压感。见[生成器](src/brush/compress_brush.py)与[检查器](src/brush/check_width.py)。
+[Transcoda](https://github.com/btrkeks/transcoda/tree/389cca243cb0c531281524662d86da2fe7362703) 提供了合成配对、整页转写与约束解码的参考。早期用 [Quick Draw](https://github.com/googlecreativelab/quickdraw-dataset) 轨迹合成变宽笔触，固定宽度参数、端点和笔画边界，只压缩几何。600 份密集标签共 557,983 Token。要求逐图 Dice 至少 95% 时为 481,679，放宽到 90% 时为 392,767。这组结果测的是离线标签压缩，合成宽度不代表真人压感。见[生成器](../../src/brush/compress_brush.py)与[检查器](../../src/brush/check_width.py)。
 
 若将来需要专用转写模型，可依次用合成配对预训练、筛选经授权的真实图伪标签、用少量人工核验样本微调。按作品和作者隔离评测集，比较密集预测后压缩与直接预测紧凑序列，固定解码预算并检查交叉连接和笔锋。项目尚未训练这种模型，当前语义实验直接使用既有 B6A。
 
 ## 定稿实验
 
-[源文件指纹](manifest.json) · [逐图原始指标](src/line-art/strokes/compact/b6/pressure/gentle/results.csv)
+[源文件指纹](../../manifest.json) · [逐图原始指标](../../src/line-art/strokes/compact/b6/pressure/gentle/results.csv)
 
 ### 定稿文件
 
-以 [gentle/alpha 目录](src/line-art/strokes/compact/b6/pressure/gentle/alpha) 的八个文件为基准。表头 B6A 描述编码，**保峰谷**描述拟合策略。精简版也用 B6A 表头，不能仅凭扩展名或表头判断选了哪种策略。
+以 [gentle/alpha 目录](../../src/line-art/strokes/compact/b6/pressure/gentle/alpha) 的八个文件为基准。表头 B6A 描述编码，**保峰谷**描述拟合策略。精简版也用 B6A 表头，不能仅凭扩展名或表头判断选了哪种策略。
 
-| 实验目录，均相对于 [pressure](src/line-art/strokes/compact/b6/pressure) | 用途 |
+| 实验目录，均相对于 [pressure](../../src/line-art/strokes/compact/b6/pressure) | 用途 |
 |---|---|
 | `gentle/alpha/` | 定稿，供模型和语义分区读取 |
 | `gentle/even/` | 与定稿逐笔等价的 B6 数字展开，供现有渲染器读取 |
@@ -190,11 +194,11 @@ G 为空时为单点，必须使用恒宽 W。非空时需要偶数个分量，�
 | `alpha/`、`even/`、`fit/` | 精简版对照，排除在定稿数据之外 |
 | `../scores/` | 优化前的 B6 初次重建，和输入线稿分开保存 |
 
-[离线对比包](src/line-art/strokes/compact/b6/pressure/pressure.zip) 包含多个实验版本。解压打开 index.html，选择「保峰谷 · 偶数档」。上方是固定的原图与重建对照，下方可逐笔编辑。该历史编辑器下载的是数字展开的 B6，保存为 B6A 需要再运行一次 [转换器](src/line-art/strokes/compact/b6/pressure/alpha.py)。
+离线对比包（本地 `src/line-art/strokes/compact/b6/pressure/pressure.zip`） 包含多个实验版本。解压打开 index.html，选择「保峰谷 · 偶数档」。上方是固定的原图与重建对照，下方可逐笔编辑。该历史编辑器下载的是数字展开的 B6，保存为 B6A 需要再运行一次 [转换器](../../src/line-art/strokes/compact/b6/pressure/alpha.py)。
 
 ### 定稿快照
 
-下表的文件均在 [gentle/alpha](src/line-art/strokes/compact/b6/pressure/gentle/alpha) 下。笔数包括单点。几何点数包括起点，宽度节点数包括恒宽笔的单个值。Token 以 o200k_base 对每份完整文本独立分词后求和。
+下表的文件均在 [gentle/alpha](../../src/line-art/strokes/compact/b6/pressure/gentle/alpha) 下。笔数包括单点。几何点数包括起点，宽度节点数包括恒宽笔的单个值。Token 以 o200k_base 对每份完整文本独立分词后求和。
 
 |作品与文件编号|笔数|几何点|宽度节点|字节|W Token|总 Token|Dice|
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -234,7 +238,7 @@ Dice = 2 × Σ min(A, B) / (Σ A + Σ B)
 
 ### 最短复现路径
 
-命令在 Brush 项目目录执行。已保存的画谱解码不需要模型、GPU 或原图。Python 3.10+，渲染使用 NumPy、SciPy、OpenCV。全量核验还需要 tiktoken 及 o200k_base 词表。版本参考 [requirements.txt](src/brush/requirements.txt)。
+命令在 Brush 项目目录执行。已保存的画谱解码不需要模型、GPU 或原图。Python 3.10+，渲染使用 NumPy、SciPy、OpenCV。全量核验还需要 tiktoken 及 o200k_base 词表。版本参考 [requirements.txt](../../src/brush/requirements.txt)。
 
 ```bash
 P=src/line-art/strokes/compact/b6/pressure
@@ -245,7 +249,7 @@ cmp "$P/gentle/alpha/8676015.brush" /tmp/miyabi.b6a.brush
 python verify.py
 ```
 
-[verify.py](verify.py) 默认核对文件指纹和编解码往返。保留本地中间结果时用 `python verify.py --full` 逐份核对 SHA-256、展开与回写、O 和 G 没有变化、重绘像素与存档一致、节点数、Token 和 Dice。按常规 Python 模式运行，需要保留 assert。指纹用于锁定文件内容与笔号，换行差异也会改变指纹。
+[verify.py](../../verify.py) 默认核对文件指纹和编解码往返。保留本地中间结果时用 `python verify.py --full` 逐份核对 SHA-256、展开与回写、O 和 G 没有变化、重绘像素与存档一致、节点数、Token 和 Dice。按常规 Python 模式运行，需要保留 assert。指纹用于锁定文件内容与笔号，换行差异也会改变指纹。
 
 ### 从现有中间结果重建
 
@@ -259,30 +263,30 @@ python compare.py --gentle
 
 无参数会选择精简对照。compare.py 同时输出展开版、B6A、渲染和 CSV。筛选 `fit=fit` 且 `quantization=both` 才是定稿行。生成多版本对照包还需要精简对照，随后执行 `python build.py`。
 
-如需更上游的模型、资产、环境与命令，按 [VMV 提取](src/line-art/strokes/README.md) → [B3 smooth](src/line-art/strokes/compact/README.md) → [B4](src/line-art/strokes/compact/b4/README.md) → [B5 对照](src/line-art/strokes/compact/b5/README.md) → [B6](src/line-art/strokes/compact/b6/README.md) 顺序查阅。B6 从 B4 取几何、从密集 B2 取估宽，用 B5 的渲染作对照。上游权重和本地样本不随本文档复制。
+如需更上游的模型、资产、环境与命令，按 [VMV 提取](../history/encoding.md#vmv) → [B3 smooth](../history/encoding.md#b3) → [B4](../history/encoding.md#b4) → [B5 对照](../history/encoding.md#b5) → [B6](../history/encoding.md#b6) 顺序查阅。B6 从 B4 取几何、从密集 B2 取估宽，用 B5 的渲染作对照。上游权重和本地样本不随本文档复制。
 
 ### 输入和样本来源
 
-[提线脚本](src/line-art/compare.py) 将输入等比缩放并补白到 1024 方形，用 [Lineart Anime 与 Fine 权重](https://huggingface.co/lllyasviel/Annotators/tree/982e7edaec38759d914a963c48c4726685de7d96) 输出灰度图。三张采用 Fine 的样本直接使用提线结果，没有手修。其余五张直接采用已有灰度线稿。下表的 Brush 链接指向密集 B2，定稿另见上方目录。
+[提线脚本](../../src/line-art/compare.py) 将输入等比缩放并补白到 1024 方形，用 [Lineart Anime 与 Fine 权重](https://huggingface.co/lllyasviel/Annotators/tree/982e7edaec38759d914a963c48c4726685de7d96) 输出灰度图。三张采用 Fine 的样本直接使用提线结果，没有手修。其余五张直接采用已有灰度线稿。下表的 Brush 链接指向密集 B2，定稿另见上方目录。
 
 以下作品仅供本地研究检查，权利归各原作者。每个结果独立可读。
 
 |作品与来源|变宽笔画|匹配路径|画谱重绘|
 |---|---|---|---|
-|原神 · 八重神子，本地 yaemiko_haihu.zip|[Brush](src/line-art/strokes/yae.brush)|[JSON](src/line-art/strokes/yae.json)|[重绘](src/line-art/strokes/yae-render.png)|
-|绝区零 · [clearite](https://twitter.com/Clearite/status/1875965474300911954)|[Brush](src/line-art/strokes/8676015.brush)|[JSON](src/line-art/strokes/8676015.json)|[重绘](src/line-art/strokes/8676015-render.png)|
-|原神 · [elinanoodles](https://www.pixiv.net/artworks/124792089)|[Brush](src/line-art/strokes/9344357.brush)|[JSON](src/line-art/strokes/9344357.json)|[重绘](src/line-art/strokes/9344357-render.png)|
-|鸣潮 · [dl_(dl_6ix)](https://twitter.com/__de_la/status/1866075998493782083)|[Brush](src/line-art/strokes/9775430.brush)|[JSON](src/line-art/strokes/9775430.json)|[重绘](src/line-art/strokes/9775430-render.png)|
-|终末地 · [canxue_huanxiang](https://danbooru.donmai.us/posts/12595683)|[Brush](src/line-art/strokes/12595683.brush)|[JSON](src/line-art/strokes/12595683.json)|[重绘](src/line-art/strokes/12595683-render.png)|
-|原神 · [nuwy333](https://x.com/NW_338/status/2111422348222140593)|[Brush](src/line-art/strokes/12399251.brush)|[JSON](src/line-art/strokes/12399251.json)|[重绘](src/line-art/strokes/12399251-render.png)|
-|绝区零 · [the_freakin_yui](https://twitter.com/the_freakin_yui/status/1873659821603651777)|[Brush](src/line-art/strokes/8653296.brush)|[JSON](src/line-art/strokes/8653296.json)|[重绘](src/line-art/strokes/8653296-render.png)|
-|NASA · [Eileen Collins](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.astronaut)|[Brush](src/line-art/strokes/photo.brush)|[JSON](src/line-art/strokes/photo.json)|[重绘](src/line-art/strokes/photo-render.png)|
+|原神 · 八重神子，本地 yaemiko_haihu.zip|Brush（本地 `src/line-art/strokes/yae.brush`）|JSON（本地 `src/line-art/strokes/yae.json`）|重绘（本地 `src/line-art/strokes/yae-render.png`）|
+|绝区零 · [clearite](https://twitter.com/Clearite/status/1875965474300911954)|Brush（本地 `src/line-art/strokes/8676015.brush`）|JSON（本地 `src/line-art/strokes/8676015.json`）|重绘（本地 `src/line-art/strokes/8676015-render.png`）|
+|原神 · [elinanoodles](https://www.pixiv.net/artworks/124792089)|Brush（本地 `src/line-art/strokes/9344357.brush`）|JSON（本地 `src/line-art/strokes/9344357.json`）|重绘（本地 `src/line-art/strokes/9344357-render.png`）|
+|鸣潮 · [dl_(dl_6ix)](https://twitter.com/__de_la/status/1866075998493782083)|Brush（本地 `src/line-art/strokes/9775430.brush`）|JSON（本地 `src/line-art/strokes/9775430.json`）|重绘（本地 `src/line-art/strokes/9775430-render.png`）|
+|终末地 · [canxue_huanxiang](https://danbooru.donmai.us/posts/12595683)|Brush（本地 `src/line-art/strokes/12595683.brush`）|JSON（本地 `src/line-art/strokes/12595683.json`）|重绘（本地 `src/line-art/strokes/12595683-render.png`）|
+|原神 · [nuwy333](https://x.com/NW_338/status/2111422348222140593)|Brush（本地 `src/line-art/strokes/12399251.brush`）|JSON（本地 `src/line-art/strokes/12399251.json`）|重绘（本地 `src/line-art/strokes/12399251-render.png`）|
+|绝区零 · [the_freakin_yui](https://twitter.com/the_freakin_yui/status/1873659821603651777)|Brush（本地 `src/line-art/strokes/8653296.brush`）|JSON（本地 `src/line-art/strokes/8653296.json`）|重绘（本地 `src/line-art/strokes/8653296-render.png`）|
+|NASA · [Eileen Collins](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.astronaut)|Brush（本地 `src/line-art/strokes/photo.brush`）|JSON（本地 `src/line-art/strokes/photo.json`）|重绘（本地 `src/line-art/strokes/photo-render.png`）|
 
 本地实验记录不授予训练或再分发许可。
 
 ### 多游戏插画批量转写
 
-[离线浏览界面](build/brush-gallery/index.html) · [本地完整包](build/brush-gallery.zip) · [独立笔画包](build/brush-only.zip) · [逐图清单](build/brush-gallery/manifest.json) · [批处理代码](src/brush-gallery)
+离线浏览界面（本地 `build/brush-gallery/index.html`） · 本地完整包（本地 `build/brush-gallery.zip`） · 独立笔画包（本地 `build/brush-only.zip`） · 逐图清单（本地 `build/brush-gallery/manifest.json`） · [批处理代码](../../src/brush-gallery)
 
 原始基线独立于上述八份定稿。12 款游戏共 116 幅，合计 137,699 笔。密集 B2 共 172,764,071 字节，B6A 共 3,819,275 字节，减少 97.79%，平均每幅 32.15 KiB。逐图平均墨量 Dice 为 58.79%。最大的一张群像 8158469 有 5,067 笔，定稿 122,397 字节。
 
@@ -290,9 +294,9 @@ python compare.py --gentle
 
 **当前图库**　从原始基线中固定 32 张，合计 24,705 笔，V4 共 805,257 字节。01 为原图。02 切换 Lineart Fine 提线和像素清洗稿。03 切换从清洗稿提取的 B2 与 V4 筛选后的 B6A。默认开启两项清洗。两个开关独立预览，切换 02 不会重算 03。点击第三栏标题放大，滚轮缩放，拖拽平移，双击复位。侧栏与第三栏同步，点击源码行可在三栏高亮对应中心线及起点。两个版本各自从 1 编号，删笔后相同编号可能指向不同笔画。
 
-**文本成本**　对 32 张用 o200k_base 分词，V4 全图中位数约 16,958，V5 约 15,729。运行 [local_cost.py](src/brush-gallery/local_cost.py) 以约 1 单位间距采样 V4 中心线，保留至少一个采样点落在任一手工脸框内的整笔及文件头，中位数为 3,736，范围 1,486 至 11,049，17 张不超过 4,096。这里未计指令、图像、笔画 ID 和输出。脸框可能包含遮挡物，不能据此推断语义分组或编辑质量。文本 token 与图像生成器的离散视觉 token 也不能直接换算推理成本。
+**文本成本**　对 32 张用 o200k_base 分词，V4 全图中位数约 16,958，V5 约 15,729。运行 [local_cost.py](../../src/brush-gallery/local_cost.py) 以约 1 单位间距采样 V4 中心线，保留至少一个采样点落在任一手工脸框内的整笔及文件头，中位数为 3,736，范围 1,486 至 11,049，17 张不超过 4,096。这里未计指令、图像、笔画 ID 和输出。脸框可能包含遮挡物，不能据此推断语义分组或编辑质量。文本 token 与图像生成器的离散视觉 token 也不能直接换算推理成本。
 
-**浏览器渲染**　[renderer.js](src/brush-gallery/renderer.js) 由构建脚本嵌入离线页面。B2 读取逐点坐标和宽度，B6A 解码绝对起点、相对位移与沿弧长的 PCHIP 线宽曲线。两者使用自然三次样条，按倍率细分，以中心线两侧的偏移轮廓和圆头构造 Path2D。在 Canvas 2D 中按视口裁剪、超采样和重绘。页面仅将原图、提线和像素清洗稿作为位图加载，不生成或读取笔画重绘 PNG。浏览器实现对变宽笔画轮廓作近似，与 Python 圆笔扫掠的抗锯齿和急转弯像素可能不同。Dice 仍按 Python 参考渲染器在内存中计算。界面倍率上限为 65,536 倍，放大不会恢复转写时丢失的信息。
+**浏览器渲染**　[renderer.js](../../src/brush-gallery/renderer.js) 由构建脚本嵌入离线页面。B2 读取逐点坐标和宽度，B6A 解码绝对起点、相对位移与沿弧长的 PCHIP 线宽曲线。两者使用自然三次样条，按倍率细分，以中心线两侧的偏移轮廓和圆头构造 Path2D。在 Canvas 2D 中按视口裁剪、超采样和重绘。页面仅将原图、提线和像素清洗稿作为位图加载，不生成或读取笔画重绘 PNG。浏览器实现对变宽笔画轮廓作近似，与 Python 圆笔扫掠的抗锯齿和急转弯像素可能不同。Dice 仍按 Python 参考渲染器在内存中计算。界面倍率上限为 65,536 倍，放大不会恢复转写时丢失的信息。
 
 **运行方式**　使用此前实验环境与模型缓存。提线依赖 `build/line-art-models` 中的 detector_fine.py 与 sk_model.pth。VMV 依赖 `build/strokes` 中的官方实现、权重和依赖包。脚本以作品编号为目录，结果写入 `build/brush-gallery`，不会改写八份定稿。以下命令从Brush 项目目录运行。
 
@@ -331,7 +335,7 @@ python "$G/verify.py"
 
 #### 固定 32 张清理对照
 
-[离线对照页](build/brush-clean/index.html) · [含 192 份 Brush 的压缩包](build/brush-clean.zip) · [逐图统计](build/brush-clean/stats.json) · [固定 ID 与手工脸框](src/brush-gallery/clean_input.py)
+离线对照页（本地 `build/brush-clean/index.html`） · 含 192 份 Brush 的压缩包（本地 `build/brush-clean.zip`） · 逐图统计（本地 `build/brush-clean/stats.json`） · [固定 ID 与手工脸框](../../src/brush-gallery/clean_input.py)
 
 固定前 8 张，新增 24 张，共覆盖 12 个游戏。保留 V0–V2 供回查，默认并排查看原画、V3、V4 和 V5。勾选相邻版本差异后，V4 显示相对 V3 的变化，V5 显示相对 V4 的变化。差异层用红色表示减少、蓝色表示增加。各版沿用 B6A 保峰谷编码。
 
@@ -342,7 +346,7 @@ python "$G/verify.py"
 |V4|24,705|1,420|805,257|17,291|16.6%|94.4%|
 |V5|21,214|796|728,542|15,702|24.3%|90.6%|
 
-V5 从 V4 整笔删除，保留手工脸框保护。在 960 画布上，长度不足 5 px 且均宽低于 1.2 px，或长度不足 10 px 且均宽低于 0.62 px 的线，即使连接两端也允许删除。对非连接线进一步去除短于 13 px 的线、弱细线和近邻平行纹理，具体阈值见 [clean.py](src/brush-gallery/clean.py)。三版复用同一组重建笔画，保留笔画的宽度和几何不变。
+V5 从 V4 整笔删除，保留手工脸框保护。在 960 画布上，长度不足 5 px 且均宽低于 1.2 px，或长度不足 10 px 且均宽低于 0.62 px 的线，即使连接两端也允许删除。对非连接线进一步去除短于 13 px 的线、弱细线和近邻平行纹理，具体阈值见 [clean.py](../../src/brush-gallery/clean.py)。三版复用同一组重建笔画，保留笔画的宽度和几何不变。
 
 V5 相对 V4 再节省 9.2% Token。5923957 和 4768727 的长线覆盖降至 78.6% 和 80.7%，可重点检查衣料、发丝与背景断线。脸框仅覆盖人工选中的区域，覆盖率不代表语义正确性。以下 8 张统计仅用于回查首轮试验。
 
@@ -375,9 +379,9 @@ python clean_build.py
 
 ## 语义分区与主题层次
 
-[局部标注示例](examples/8676015.semantic.json) · [按子树抽取笔画](examples/select.py)
+[局部标注示例](../../examples/8676015.semantic.json) · [按子树抽取笔画](../../examples/select.py)
 
-当前以[差分插画与四层复用](PROCESS.md)为主。以下设计用于对象内的局部选笔。 给定一份冻结的 B6A，要求能回答「这幅图里谁在做什么」「哪些线属于这个人」「哪几笔组成画面右侧的眼睛」「选中人物时应不应该带上刀和旁边的火焰」。输出要让人能核对、修改和执行选择。
+当前以[差分插画与四层复用](../history/product.md#process)为主。以下设计用于对象内的局部选笔。 给定一份冻结的 B6A，要求能回答「这幅图里谁在做什么」「哪些线属于这个人」「哪几笔组成画面右侧的眼睛」「选中人物时应不应该带上刀和旁边的火焰」。输出要让人能核对、修改和执行选择。
 
 目前已完成局部手工示例和按子树取笔。以下自动识别、训练和评测是研究方案。
 
@@ -414,7 +418,7 @@ python clean_build.py
 
 ### 3. 可运行的局部例子
 
-星见雅的 942 笔中，选取 15 条候选线演示层次。笔号来自 [定稿画谱](src/line-art/strokes/compact/b6/pressure/gentle/alpha/8676015.brush)。根据重建图和路径位置手工判断，仅用于说明引用方式，不计作模型准确率或完整真值。
+星见雅的 942 笔中，选取 15 条候选线演示层次。笔号来自 [定稿画谱](../../src/line-art/strokes/compact/b6/pressure/gentle/alpha/8676015.brush)。根据重建图和路径位置手工判断，仅用于说明引用方式，不计作模型准确率或完整真值。
 
 ```text
 画面
