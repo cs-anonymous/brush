@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Brush Studio · 矢量插画工作室</title>
+  <link rel="icon" href="/assets/mark.svg">
+  <link rel="stylesheet" href="/assets/style.css">
+  <script type="module" src="/assets/app.js"></script>
+</head>
+<body>
+  <header class="site">
+    <a href="#studio" class="logo" aria-label="Brush Studio 创作台"><img src="/assets/mark.svg" alt=""><b>Brush</b><span>Studio</span></a>
+    <nav aria-label="主菜单">
+      <a href="#studio" data-page="studio"><i data-icon="pen"></i>创作台</a>
+      <a href="#gallery" data-page="gallery"><i data-icon="grid"></i>作品馆</a>
+      <a href="#replay" data-page="replay"><i data-icon="play"></i>绘制回放</a>
+      <a href="#help" data-page="help"><i data-icon="book"></i>使用指南</a>
+    </nav>
+    <div class="tools">
+      <button id="export" class="btn" disabled><i data-icon="download"></i>导出</button>
+      <a class="btn primary" id="new" data-page="upload" href="#upload"><i data-icon="add"></i><span>上传图片</span></a>
+    </div>
+  </header>
+  <main>
+    <section id="studio" hidden>
+      <div class="desk">
+        <div id="work">
+          <div class="bar">
+            <div class="doc">
+              <button id="prev" title="上一张" aria-label="上一张"><i data-icon="left"></i></button>
+              <button id="next" title="下一张" aria-label="下一张"><i data-icon="right"></i></button>
+              <div><button id="filename" title="在作品馆中选择"></button><a id="credit" target="_blank" rel="noreferrer"></a></div>
+            </div>
+            <div class="bar-actions">
+              <button id="compare" aria-pressed="false"><i data-icon="split"></i>对比原图</button>
+              <span class="divider"></span>
+              <button id="minus" title="缩小" aria-label="缩小"><i data-icon="minus"></i></button>
+              <button id="scale" title="点击复原缩放">100%</button>
+              <button id="plus" title="放大" aria-label="放大"><i data-icon="add"></i></button>
+              <button id="focus" title="放大细节" aria-label="放大细节"><i data-icon="focus"></i></button>
+              <button id="fit" title="适应画布" aria-label="适应画布"><i data-icon="fit"></i></button>
+              <button id="full" title="全屏" aria-label="全屏"><i data-icon="full"></i></button>
+            </div>
+          </div>
+          <div class="board" id="board">
+            <canvas id="scene" aria-label="多层矢量画布，滚轮缩放，拖动平移，点选色块" tabindex="0"></canvas>
+            <div class="splitControl" hidden id="splitter">
+              <span>原图</span><span>矢量</span>
+              <div class="split-line"><b><i data-icon="split"></i></b></div>
+              <input type="range" min="0" max="100" value="50" aria-label="原图对比位置" id="mix">
+            </div>
+            <div id="busy" hidden><div class="spinner"></div>正在准备画布…</div>
+            <div class="chip" id="status"></div>
+            <div id="position"></div>
+            <a class="playlink" href="#replay"><i data-icon="play"></i>绘制回放</a>
+          </div>
+          <div class="stages" id="steps" aria-label="分步查看"></div>
+        </div>
+        <aside class="panel">
+          <div class="panel-head"><h2><i data-icon="stack"></i>图层</h2><button id="reset"><i data-icon="reset"></i>还原</button></div>
+          <div class="layers" id="layers"></div>
+          <div class="switches">
+            <label><i data-icon="gradient"></i>渐变着色<input type="checkbox" id="gradients" checked></label>
+            <label><i data-icon="sun"></i>局部柔光<input type="checkbox" id="feather" checked></label>
+            <label id="ink-colors" hidden><i data-icon="palette"></i>各笔分色<input type="checkbox" id="numbered"></label>
+          </div>
+          <div class="inspector">
+            <div class="panel-head"><h2><i data-icon="drop"></i>填色</h2><button id="unpick" title="取消选择" hidden><i data-icon="close"></i>取消选择</button></div>
+            <div id="picker"></div>
+          </div>
+          <div class="numbers" id="numbers"></div>
+        </aside>
+      </div>
+    </section>
+    <section id="gallery" class="inner" hidden>
+      <div class="page-title">
+        <div><h1>作品馆 <sup id="count"></sup></h1><p>打开一幅作品，从线条看到最后一层高光。</p></div>
+        <div class="search">
+          <label><i data-icon="search"></i><input id="query" type="search" placeholder="搜索作品、作者或编号" aria-label="搜索作品"></label>
+          <select id="category" aria-label="筛选系列"><option value="">全部系列</option></select>
+        </div>
+      </div>
+      <div id="cards"></div>
+      <p class="footnote" id="rights"></p>
+    </section>
+    <section id="upload" class="inner" hidden>
+      <div class="page-title"><div><h1>把插画变成可编辑的矢量图</h1><p>选好参数，拖入图片就会开始分层。完成后可以逐笔回放、改色和导出。</p></div></div>
+      <div class="upload-grid">
+        <div class="drop" id="drop">
+          <div id="dropContent">
+            <div class="stack-art"><span></span><span></span><span><i data-icon="upload"></i></span></div>
+            <h2>拖放一张插画到这里</h2>
+            <p>PNG、JPEG 或 WebP · 最大 16 MB</p>
+            <button class="btn primary" id="browse"><i data-icon="image"></i>选择图片</button>
+            <input type="file" accept="image/png,image/jpeg,image/webp" hidden id="file">
+            <p class="note">也可以在此粘贴图片</p>
+          </div>
+          <div id="progress" hidden>
+            <img id="input-preview" alt="上传图片预览">
+            <h2 id="jobName"></h2>
+            <progress max="100" id="percent" value="0"></progress>
+            <p aria-live="polite" id="details"></p>
+            <button class="btn" id="cancel">取消处理</button>
+          </div>
+          <div id="uploadResult" hidden>
+            <canvas id="output-preview"></canvas>
+            <h2>分层完成</h2><p id="uploadSummary"></p>
+            <div class="result-actions"><button class="btn" id="again">再传一张</button><a href="#studio" class="btn">编辑图层</a>
+              <a href="#replay" class="btn primary"><i data-icon="play"></i>绘制回放</a></div>
+          </div>
+        </div>
+        <aside class="panel settings">
+          <h2><i data-icon="sliders"></i>转换设置</h2>
+          <fieldset id="uploadOptions">
+            <legend>填色细节</legend>
+            <label><input type="radio" name="preset" value="compact"><span><b>精简</b><small>合并更多相近色块，适合改色。</small></span></label>
+            <label><input type="radio" name="preset" value="balanced" checked><span><b>均衡</b><small>兼顾明暗细节和工程大小。</small></span></label>
+            <label><input type="radio" name="preset" value="fine"><span><b>精细</b><small>多保留小范围反光和纹理。</small></span></label>
+            <label class="mode">线稿来源<select id="mode"><option value="cpu">快速提线 · CPU</option></select></label>
+            <p id="timeNote" class="note"></p>
+          </fieldset>
+          <p class="privacy"><i data-icon="lock"></i><span>图片由当前服务器处理，不存入作品馆。透明背景合成到白色，长边按 960 单位拟合。</span></p>
+        </aside>
+      </div>
+      <div id="try"><h2>用一张样例试试</h2><div id="samples"></div></div>
+    </section>
+    <section id="replay" class="inner" hidden>
+      <div class="page-title"><div><h1 id="titlePlay">绘制回放</h1><p>按笔画与填色指令重排的过程，笔序由程序推算。</p></div><a class="btn" href="#studio"><i data-icon="pen"></i>返回编辑</a></div>
+      <div class="player">
+        <div class="board" id="player"><canvas id="film"></canvas>
+          <span class="chip" id="now"></span><button class="playlink" id="expand"><i data-icon="full"></i>全屏</button>
+        </div>
+        <div class="transport">
+          <div class="seek"><button id="start" aria-label="重新播放" title="重新播放"><i data-icon="reset"></i></button><button id="play" aria-label="播放" class="round"></button><span id="clock"></span><input type="range" min="0" max="10000" value="0" id="seek" aria-label="绘制进度">
+            <select id="speed" aria-label="播放速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+          </div>
+          <div id="track"></div>
+        </div>
+      </div>
+    </section>
+    <section id="help" class="inner" hidden>
+      <div class="page-title"><div><h1>使用指南</h1><p>从一张图片开始，保留可以单独查看和修改的笔画与色块。</p></div><a href="#upload" class="btn primary">开始转换 <i data-icon="right"></i></a></div>
+      <div class="guide">
+        <article><i data-icon="pen"></i><h2>01　从原图到线稿</h2><p>快速提线适合轮廓清晰的插画。装有本地模型时还可以选择 Restore。线稿页使用黑墨，打开各笔分色可检查接笔。合成时使用从原图估计的彩色墨线。</p></article>
+        <article><i data-icon="stack"></i><h2>02　围面和填色</h2><p>围面页的青色表示沿用线稿，橙色表示不出墨的辅助笔。一个填色可以跨越多个闭合区间。半透明的阴影和高光按层叠加，线性和椭圆径向渐变保留独立色标。</p></article>
+        <article><i data-icon="palette"></i><h2>03　检查和改色</h2><p>在合成画面点选底色，或先单看阴影、高光再点选。点击色标可改色，所有共用这次填色的区域同步变化。滚轮缩放，拖动画布平移。切换作品前请先导出修改。</p></article>
+        <article><i data-icon="play"></i><h2>04　回放和导出</h2><p>回放按线稿、底色、阴影和高光分段，可拖动进度或按空格暂停。工程存储完整笔画和填色。SVG 近似柔边笔触，PNG 保存当前视图的图层效果。回放和矢量文件使用完整图层。</p></article>
+      </div>
+      <div class="faq">
+        <h2>常见问题</h2>
+        <details><summary>能恢复画师的原始图层和笔顺吗？</summary><p>单张成图只能估计可见颜色、轮廓和叠色关系。隐藏内容、真实材质与先后顺序没有唯一解。照片、密集文字、强噪声和透明材质可能丢失细节。</p></details>
+        <details><summary>如何保留工程？</summary><p>下载 Brush JSON 可以保留 B6A 几何、BGa2 笔触、闭环引用和颜色。单独下载线稿时请同时保留 .brush 与 .paint。当前页面不会自动保存编辑，刷新前请导出。</p></details>
+        <details><summary>我的原图在哪里处理？</summary><p>图片发送到运行此应用的服务器。自行在本机运行时，图片留在本机。网站不会把上传内容加入示例库。请只处理有权使用的素材。</p></details>
+      </div>
+    </section>
+  </main>
+  <dialog id="formats">
+    <div class="panel-head"><h2>导出作品</h2><button id="dismiss" aria-label="关闭"><i data-icon="close"></i></button></div>
+    <button data-kind="project"><i data-icon="file"></i><span>Brush 工程<small>JSON · 完整图层、共边和着色参数</small></span></button>
+    <button data-kind="svg"><i data-icon="pen"></i><span>分层 SVG<small>矢量路径和渐变，软笔外观近似</small></span></button>
+    <button data-kind="png"><i data-icon="image"></i><span>高清 PNG<small>当前步骤和图层效果 · 长边 1920 像素</small></span></button>
+    <div class="raw"><button class="btn" data-kind="ink">线稿 .brush</button><button class="btn" data-kind="paint">笔触 .paint</button></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body></html>

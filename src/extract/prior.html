@@ -1,0 +1,77 @@
+<!doctype html><meta charset=utf-8><title>Brush · 已发表方法对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#d6dde2;font:14px system-ui;color:#203447}
+header,section{display:flex;align-items:center;gap:8px;background:#162936;color:white;padding:10px;flex-wrap:wrap}
+section{padding:6px 12px;background:#fff;color:#345;height:42px}
+button,select{font:inherit;color:#183549;background:#edf4fa;padding:4px 9px;border:0;border-radius:4px;cursor:pointer}
+main{display:grid;grid-template-columns:1fr 1fr;gap:3px}canvas{width:100%;height:calc(50vh - 83px);min-height:240px;background:white;display:block;touch-action:none;cursor:grab}
+article{min-width:0}small{color:#bed0dc}a{color:#115d87;margin-left:auto}
+</style>
+<header><b>BRUSH / 已发表方法</b><select id="art"></select><button id="eye">双眼</button><button id="all">完整裁剪</button><button id="compare">原生输出</button><button id="geometry">曲线拟合</button><button id="route">交叉线</button><button id="patch">分块密度</button><small>滚轮缩放 · 拖动平移 · 各窗独立选择 · 点击下载原尺寸文件</small></header>
+<main></main><script>
+/*ENGINE*/
+const data=ROWS_JSON,by=id=>document.getElementById(id),art=by('art');
+let cx,cy,span,r,images,lines,frame=0;
+for(const k of ['8755417','8659492','9246148'])art.add(new Option(k,k));
+const panels=Array.from({length:4},()=>{
+ const el=document.createElement('article');el.innerHTML='<section><select></select><span></span><a download>下载</a></section><canvas></canvas>';
+ document.querySelector('main').append(el);
+ const [sel,label,a,c]=el.querySelectorAll('select,span,a,canvas');
+ sel.onchange=request;
+ c.onwheel=e=>{
+  e.preventDefault();const rect=c.getBoundingClientRect(),next=Math.min(4000,Math.max(4,span*Math.exp(.0015*e.deltaY)));
+  cx+=(e.clientX-rect.left-rect.width/2)*(span-next)/rect.width;cy+=(e.clientY-rect.top-rect.height/2)*(span-next)/rect.width;span=next;request()
+ };
+ c.onpointerdown=e=>c.setPointerCapture(e.pointerId);
+ c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId)){cx-=e.movementX*span/c.clientWidth;cy-=e.movementY*span/c.clientWidth;request()}};
+ return {sel,label,a,c};
+});
+function request(){if(!frame)frame=requestAnimationFrame(paint)}
+function draw(c,k,x,y,width){
+ const g=c.getContext('2d'),s=c.width/width;
+ g.fillStyle='white';g.fillRect(0,0,c.width,c.height);
+ g.save();g.translate(c.width/2,c.height/2);g.scale(s,s);g.translate(-x,-y);
+ if(k==='VMV + B6A'){
+  g.fillStyle='black';g.scale(1024/960,1024/960);
+  for(const stroke of lines)for(const part of sweep(stroke,Math.min(16,Math.max(4,Math.ceil(s)))))g.fill(part.shape)
+ }else{
+  if(!images[k]){const im=images[k]=new Image();im.onload=request;im.src=r.files[k]}
+  if(images[k].naturalWidth)g.drawImage(images[k],0,0,1024,1024)
+ }
+ g.restore();
+}
+function ready(){return !frame&&panels.every(({sel})=>sel.value==='VMV + B6A'||images[sel.value]?.naturalWidth)}
+function paint(){
+ frame=0;
+ for(const {sel,a,c,label} of panels){
+  const k=sel.value;
+  a.href=r.files[k];
+  label.textContent=k==='VMV + B6A'?'变宽笔画':k==='JKL'?'灰度输入':k.startsWith('MARVEL')?'填充轮廓':'等宽中心线';
+  c.width=c.clientWidth*devicePixelRatio;c.height=c.clientHeight*devicePixelRatio;
+  draw(c,k,cx,cy,span)
+ }
+}
+function measure(){
+ const c=document.createElement('canvas');c.width=c.height=1024;
+ const read=k=>{draw(c,k,512,512,1024);return c.getContext('2d').getImageData(0,0,1024,1024).data};
+ const a=read('JKL'),b=read(panels[1].sel.value);let ref=0,pred=0,both=0;
+ for(let i=0;i<a.length;i+=4){ref+=255-a[i];pred+=255-b[i];both+=255-Math.max(a[i],b[i])}
+ return [[2*both/(ref+pred),both/ref,both/pred],c.toDataURL().split(',')[1]]
+}
+function view(x,y,w){cx=x;cy=y;span=w;request()}
+function preset(keys){panels.forEach(({sel},i)=>sel.value=keys[i]);request()}
+function select(){
+ r=data[art.value];images={};lines=decodeLayer('B6A',r.code);
+ for(const {sel} of panels){sel.replaceChildren();for(const k in r.files)sel.add(new Option(k,k))}
+ by('patch').disabled=art.value!=='8755417';
+ by('compare').click();
+ if(art.value==='8755417')view(527,475,Math.max(940,398*panels[0].c.clientWidth/panels[0].c.clientHeight));else by('all').click()
+}
+by('compare').onclick=()=>preset(['JKL','VMV + B6A','DeepSketch 1024 · Bézier','MARVEL 8×8']);
+by('geometry').onclick=()=>preset(['JKL','PolyVector 512','DeepSketch 1024 · 拟合前','DeepSketch 1024 · Bézier']);
+by('route').onclick=()=>preset(['JKL','PolyVector 1024','DeepSketch 512 · RDP','VMV + B6A']);
+by('patch').onclick=()=>preset(['JKL','MARVEL 8×8','MARVEL 16×16','MARVEL 32×32']);
+by('eye').onclick=()=>{art.value='8755417';select()};
+by('all').onclick=()=>view(512,512,1024*Math.max(1,panels[0].c.clientWidth/panels[0].c.clientHeight));
+art.onchange=select;onresize=request;select()
+</script>

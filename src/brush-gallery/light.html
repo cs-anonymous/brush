@@ -1,0 +1,843 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Brush · 四层矢量插画</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #f3f4f6;
+      color: #1b2838;
+      font:
+        14px system-ui,
+        sans-serif;
+      margin: 0;
+    }
+    main {
+      max-width: 1920px;
+      margin: auto;
+      padding: 20px 2vw;
+    }
+    header,
+    nav,
+    footer,
+    .bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      margin-bottom: 16px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: 0.02em;
+    }
+    h1 span,
+    b {
+      color: #087668;
+    }
+    button,
+    select,
+    a {
+      border: 1px solid #d6dce2;
+      color: inherit;
+      padding: 7px 11px;
+      font: inherit;
+      border-radius: 7px;
+      background: white;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    button:hover,
+    a:hover {
+      border-color: #087668;
+    }
+    .primary {
+      background: #153445;
+      color: white;
+    }
+    i {
+      flex: 1;
+    }
+    #strip {
+      display: flex;
+      overflow: auto;
+      gap: 5px;
+      padding-bottom: 6px;
+    }
+    #strip button {
+      padding: 2px;
+      border: 2px solid transparent;
+    }
+    #strip img {
+      width: 55px;
+      display: block;
+      border-radius: 4px;
+    }
+    #strip .active {
+      border-color: #087668;
+    }
+    nav {
+      margin: 10px 0 14px;
+    }
+    label {
+      display: inline-flex;
+      gap: 5px;
+      align-items: center;
+    }
+    input {
+      accent-color: #087668;
+    }
+    input[type="range"] {
+      width: 86px;
+    }
+    small,
+    footer,
+    p {
+      color: #617080;
+      font-size: 13px;
+    }
+    #grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    article {
+      border: 1px solid #dfe3e8;
+      border-radius: 12px;
+      background: white;
+      overflow: hidden;
+    }
+    .bar {
+      padding: 9px 12px;
+      border-bottom: 1px solid #e6ecf0;
+      min-height: 54px;
+    }
+    .bar button {
+      border: none;
+      font-weight: 600;
+      padding: 5px 0;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      aspect-ratio: 1;
+      touch-action: none;
+      cursor: grab;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+    footer {
+      margin-top: 14px;
+    }
+    #grid.focus {
+      grid-template-columns: minmax(0, min(100%, 82vh));
+      justify-content: center;
+    }
+    #grid.focus article:not(.chosen) {
+      display: none;
+    }
+    details {
+      margin: 16px 0;
+    }
+    summary {
+      cursor: pointer;
+    }
+    pre {
+      max-height: 35vh;
+      font: 13px/1.6 monospace;
+      overflow: auto;
+      background: #132635;
+      color: #cbe9e1;
+      padding: 14px;
+    }
+    @media (max-width: 850px) {
+      #grid {
+        grid-template-columns: 1fr;
+      }
+      main {
+        padding: 14px;
+      }
+      #pick {
+        max-width: 80vw;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <h1><span>BRUSH</span>　四层矢量插画</h1>
+      <select id="pick"></select
+      ><a id="credit" target="_blank" rel="noopener"></a> <i></i
+      ><button id="home">全图</button><button id="face">面部</button>
+      <span id="zoom"></span><button id="save" class="primary">导出工程</button>
+    </header>
+    <div id="strip"></div>
+    <nav>
+      <select id="level" aria-label="光影精度">
+        <option value="60000">精简光影</option>
+        <option value="30000">精细光影</option>
+      </select>
+      合成
+      <label><input type="checkbox" id="fill" checked />底色</label>
+      <label
+        ><input type="checkbox" id="shadow" checked />阴影<input
+          type="range"
+          id="dark"
+          min="0"
+          max="100"
+          value="100"
+          aria-label="阴影强度"
+      /></label>
+      <label
+        ><input type="checkbox" id="highlight" checked />高光<input
+          type="range"
+          id="bright"
+          min="0"
+          max="100"
+          value="100"
+          aria-label="高光强度"
+      /></label>
+      <label><input type="checkbox" id="stroke" checked />线稿</label>
+      <i></i><span id="selected">点击中图选面</span>
+      <input id="color" type="color" disabled aria-label="色块颜色" /><button
+        id="reset"
+      >
+        复原
+      </button>
+    </nav>
+    <nav style="font-size: 13px">
+      <label><input type="checkbox" id="guides" />中图叠线</label>
+      <label><input type="checkbox" id="seams" />显示共边</label>
+      <span style="color: #078488">青色 · 笔画</span>
+      <span style="color: #bc5310">橙色 · 底色无墨边</span>
+      <i></i>
+      <label><input type="checkbox" id="ramp" disabled />渐变</label>
+      <input type="color" id="endColor" disabled aria-label="渐变终色" />
+      <label
+        >不透明度<input
+          type="range"
+          id="opacity"
+          min="0"
+          max="255"
+          value="255"
+          disabled
+      /></label>
+      <label
+        >笔宽<input
+          type="range"
+          id="width"
+          min="10"
+          max="300"
+          value="100"
+          disabled
+      /></label>
+    </nav>
+    <div id="effects" hidden>
+      <nav>
+        <button id="prevJ">‹</button><button id="nextJ">定位接点 ›</button
+        ><small id="junction"></small>
+        <label><input type="checkbox" id="branches" checked />标出换接</label
+        ><i></i>
+        <label><input type="checkbox" id="soften" checked />柔边</label>
+        <label><input type="checkbox" id="radial" checked />径向光影</label>
+        <label
+          >强度<input type="range" id="strength" value="100" min="0" max="100"
+        /></label>
+        <small id="effectsInfo"></small>
+        <select id="spot" aria-label="编辑光斑"></select>
+      </nav>
+      <div id="spotTools" hidden>
+        <nav>
+          <input type="color" id="spotColor" aria-label="光斑颜色" />
+          <label
+            >峰值<input id="spotAlpha" type="range" min="0" max="255"
+          /></label>
+          <label
+            >半径 X<input id="rx" type="range" min="2" max="200" step=".1"
+          /></label>
+          <label
+            >半径 Y<input id="ry" type="range" min="2" max="200" step=".1"
+          /></label>
+          <label
+            >角度<input
+              id="angle"
+              type="range"
+              min="-3.142"
+              max="3.142"
+              step=".001"
+          /></label>
+          <small>在中图拖动光斑，范围裁剪到所属底色。</small>
+        </nav>
+      </div>
+    </div>
+    <div id="grid">
+      <article>
+        <div class="bar">
+          <button>01　原图 ⤢</button><i></i><small id="src"></small>
+        </div>
+        <canvas></canvas>
+      </article>
+      <article>
+        <div class="bar">
+          <button>02　分层 ⤢</button
+          ><select id="single">
+            <option value="fill">Flat 底色</option>
+            <option value="shadow">Shadow 阴影</option>
+            <option value="highlight">Highlight 高光</option>
+            <option value="stroke">Lineart 线稿</option></select
+          ><i></i><small id="count"></small>
+        </div>
+        <canvas></canvas>
+      </article>
+      <article>
+        <div class="bar">
+          <button>03　矢量合成 ⤢</button><i></i><small id="size"></small>
+        </div>
+        <canvas></canvas>
+      </article>
+    </div>
+    <footer>
+      <span id="stats"></span><i></i>滚轮同步缩放 · 拖动平移 · 点标题放大 · ← →
+      切换 · 切图或切档会重置编辑
+    </footer>
+    <details>
+      <summary>查看 B6A 线稿源码</summary>
+      <pre id="code"></pre>
+    </details>
+  </main>
+  <script>
+    /*ENGINE*/
+    const data = PANEL_ROWS,
+      $ = (id) => document.getElementById(id),
+      keys = ["fill", "shadow", "highlight"];
+    /*SOFT*/
+    if (data[0].refined) {
+      $("level").innerHTML =
+        '<option value="soft">新版 · 换接与柔光</option><option value="joined">仅换接</option><option value="fair">上版 · 平滑共边</option>';
+      $("effects").hidden = false;
+      if (location.hash === "#joined") $("level").value = "joined";
+      $("spot").onchange = selectSpot;
+      for (const id of ["spotColor", "spotAlpha", "rx", "ry", "angle"])
+        $(id).oninput = resizeSpot;
+      $("prevJ").onclick = () => junction(-1);
+      $("nextJ").onclick = () => junction(1);
+      for (const k of ["soften", "radial", "strength", "branches"])
+        $(k).oninput = queue;
+    } else if (data[0].fair) {
+      $("level").innerHTML =
+        '<option value="fair">新版 · 平滑共边</option><option value="60000">旧版 · 精简光影</option>';
+    }
+    let guides, arcPoints;
+    let idx,
+      project,
+      backup,
+      img,
+      shapes,
+      ink,
+      detail,
+      frame = 0,
+      selection = -1,
+      scale = 1,
+      tx = 0,
+      ty = 0,
+      focus = -1;
+    const canvases = [...document.querySelectorAll("canvas")];
+    function geometry(d) {
+      detail = d;
+      const { stroke, grid, edges, nodes } = project;
+      ink = decodeLayer("B6A", stroke.b6a);
+      ink.forEach((s, i) => {
+        const factor = stroke.style?.[i]?.scale ?? 1;
+        const original = s.width;
+        s.width = (t) => factor * original(t);
+      });
+      const paths = ink.map((s) => spline(s.points, null, d)),
+        pts = nodes.map((p) => p.map((c) => c / grid));
+      const arcs = edges.map(([a, b, k, u, v]) => {
+        let points = [];
+        if (k === "C") {
+          const arr = [pts[a]];
+          for (let i = 0; i < u.length; i += 2)
+            arr.push([u[i] / grid, u[i + 1] / grid]);
+          arr.push(pts[b]);
+          arr.cubic = true;
+          return arr;
+        }
+        if (u !== undefined) {
+          const lo = Math.min(u, v) / 10000,
+            hi = Math.max(u, v) / 10000;
+          for (const q of paths[k]) if (q[2] > lo && q[2] < hi) points.push(q);
+          if (u > v) points.reverse();
+        } else if (k)
+          for (let i = 0; i < k.length; i += 2)
+            points.push([k[i] / grid, k[i + 1] / grid]);
+        return [pts[a], ...points, pts[b]];
+      });
+      arcPoints = arcs;
+      function addEdge(p, ref, first) {
+        const a = arcs[Math.abs(ref) - 1],
+          step = ref > 0 ? 1 : -1;
+        let i = step > 0 ? 0 : a.length - 1;
+        if (first) p.moveTo(a[i][0], a[i][1]);
+        if (a.cubic) {
+          for (i += step; i >= 0 && i < a.length; i += 3 * step)
+            p.bezierCurveTo(...a[i], ...a[i + step], ...a[i + 2 * step]);
+        } else {
+          for (i += step; i >= 0 && i < a.length; i += step)
+            p.lineTo(a[i][0], a[i][1]);
+        }
+      }
+      shapes = {};
+      guides = {};
+      const flat = new Set(
+        project.fill.flatMap((f) => f[1].flat().map(Math.abs)),
+      );
+      for (const key of keys) {
+        const used = new Set();
+        shapes[key] = project[key].map(([, rings]) => {
+          const p = new Path2D();
+          for (const ring of rings) {
+            ring.forEach((ref, i) => {
+              addEdge(p, ref, i === 0);
+              used.add(Math.abs(ref));
+            });
+            p.closePath();
+          }
+          return p;
+        });
+        guides[key] = [new Path2D(), new Path2D()];
+        for (const id of used) {
+          if (edges[id - 1].length === 5) addEdge(guides[key][0], id, true);
+          else if (flat.has(id)) addEdge(guides[key][1], id, true);
+        }
+      }
+      shapes.stroke = ink.map((s) => {
+        const p = new Path2D();
+        for (const part of sweep(s, d)) p.addPath(part.shape);
+        return p;
+      });
+    }
+    function paint(g, [solid, , axis]) {
+      if (!axis) return solid;
+      const c = g.createLinearGradient(...axis.slice(0, 4));
+      for (let j = 4; j < axis.length; j++)
+        c.addColorStop((j - 4) / (axis.length - 5), axis[j]);
+      return c;
+    }
+    function draw(c, mode, n) {
+      if (c.width !== n || c.height !== n) c.width = c.height = n;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.resetTransform();
+      g.globalAlpha = 1;
+      g.fillStyle =
+        mode === "highlight"
+          ? "#343e4c"
+          : mode === "shadow"
+            ? "#e4e9ef"
+            : "white";
+      g.fillRect(0, 0, n, n);
+      const z = (n * scale) / project.size;
+      g.setTransform(z, 0, 0, z, n * tx, n * ty);
+      if (mode === "reference") {
+        g.drawImage(img, 0, 0, project.size, project.size);
+        return;
+      }
+      const d = Math.min(16, 2 ** Math.max(0, Math.ceil(Math.log2(z) / 2)));
+      if (d !== detail) geometry(d);
+      const on = (k) => mode === k || (mode === "mix" && $(k).checked);
+      g.lineJoin = "round";
+      for (const k of keys)
+        if (on(k)) {
+          if (k === "fill" && !(project.feather?.fill && $("soften").checked)) {
+            g.lineWidth = 1.4 / z;
+            shapes.fill.forEach((p, i) => {
+              if (
+                project.fill[i][0].length === 9 &&
+                !project.fill[i][0].endsWith("ff")
+              )
+                return;
+              g.strokeStyle = paint(g, project.fill[i]);
+              g.stroke(p);
+            });
+          }
+          if (mode === "mix" && k !== "fill")
+            g.globalAlpha =
+              Number($(k === "shadow" ? "dark" : "bright").value) / 100;
+          if (data[0].refined) {
+            if (project.feather?.[k] && $("soften").checked)
+              feather(g, k, z, n, project.feather[k]);
+            else layerPaint(g, k);
+            if (project.radial?.[k] && $("radial").checked) radialPaint(g, k);
+          } else
+            shapes[k].forEach((p, i) => {
+              g.fillStyle = paint(g, project[k][i]);
+              g.fill(p, "evenodd");
+            });
+          g.globalAlpha = 1;
+        }
+      if (on("stroke") || (mode !== "mix" && $("guides").checked)) {
+        ink.forEach((s, i) => {
+          const style = project.stroke.style?.[i];
+          const solid = project.stroke.colors[i];
+          const black = mode === "stroke" && !style;
+          g.fillStyle = black
+            ? "#101820"
+            : paint(g, [solid, null, style?.axis]);
+          if (style && mode === "stroke" && !style.axis && !style.colored)
+            g.fillStyle = "#101820" + solid.slice(7);
+          g.fill(shapes.stroke[i]);
+        });
+      }
+      if (data[0].refined && mode === "stroke") markBranches(g, z);
+      if (guides[mode] && $("seams").checked) {
+        g.lineWidth = 1.7 / z;
+        guides[mode].forEach((path, i) => {
+          g.strokeStyle = i === 0 ? "#008c90" : "#f5832c";
+          g.stroke(path);
+        });
+      }
+      if (data[0].refined && mode !== "mix" && mode !== "reference")
+        drawSpot(g, z);
+      if (mode !== "mix" && selection >= 0) {
+        g.lineWidth = 2 / z;
+        g.strokeStyle = "#00bfb3";
+        g.stroke(shapes[mode][selection]);
+      }
+    }
+    function queue() {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (!project) return;
+        const layer = $("single").value;
+        canvases.forEach((c, i) => {
+          if (c.clientWidth && (i || img?.naturalWidth))
+            draw(
+              c,
+              ["reference", layer, "mix"][i],
+              Math.min(
+                3072,
+                Math.round(c.clientWidth * Math.max(2, devicePixelRatio)),
+              ),
+            );
+        });
+        $("zoom").textContent = Math.round(scale * 100) + "%";
+        $("count").textContent =
+          layer === "stroke"
+            ? ink.length + " 笔"
+            : project[layer].length +
+              " Fill · " +
+              project[layer].reduce((n, f) => n + f[1].length, 0) +
+              " 环";
+      });
+    }
+    function loadProject(id, p) {
+      if (
+        data[idx].id !== id ||
+        document.currentScript.dataset.level !== $("level").value
+      )
+        return;
+      project = p;
+      if (data[0].refined) {
+        resetSpots();
+        const soft = !!p.radial;
+        for (const id of ["soften", "radial", "strength"])
+          $(id).disabled = !soft;
+        $("effectsInfo").textContent = soft
+          ? p.radial.shadow.length + p.radial.highlight.length + " 个径向填充"
+          : "";
+      }
+      backup = JSON.stringify(p);
+      detail = 0;
+      $("size").textContent = (backup.length / 1024).toFixed(1) + " KiB";
+      $("stats").textContent =
+        "线稿 " +
+        p.stroke.colors.length +
+        " 笔　·　底色 " +
+        p.fill.length +
+        " Fill　·　阴影 " +
+        p.shadow.length +
+        " Fill　·　高光 " +
+        p.highlight.length +
+        " Fill";
+      $("code").textContent = p.stroke.b6a;
+      queue();
+    }
+    function inspect(i = -1) {
+      if (data[0].refined && spot) {
+        spot = null;
+        $("spotTools").hidden = true;
+        $("spot").value = "";
+      }
+      selection = i;
+      const k = $("single").value;
+      const pen = k === "stroke";
+      $("selected").textContent =
+        i < 0
+          ? pen
+            ? "点击中图选笔"
+            : "点击中图选面"
+          : "第 " + (i + 1) + (pen ? " 笔" : " 面");
+      for (const id of ["color", "opacity", "ramp"]) $(id).disabled = i < 0;
+      $("width").disabled = !pen || i < 0;
+      $("endColor").disabled = i < 0;
+      if (i >= 0) {
+        const [solid, , axis] = pen
+          ? [project.stroke.colors[i], null, project.stroke.style?.[i]?.axis]
+          : project[k][i];
+        $("color").value = (axis?.[4] || solid).slice(0, 7);
+        $("opacity").value =
+          solid.length === 9 ? parseInt(solid.slice(7), 16) : 255;
+        $("endColor").value = (axis?.at(-1) || solid).slice(0, 7);
+        $("width").value =
+          100 * (pen ? (project.stroke.style?.[i]?.scale ?? 1) : 1);
+        $("ramp").checked = !!axis;
+        $("endColor").disabled = !axis;
+      } else $("ramp").checked = false;
+      queue();
+    }
+    function home() {
+      scale = 1;
+      tx = ty = 0;
+      queue();
+    }
+    function reset() {
+      if (project) {
+        project = JSON.parse(backup);
+        $("size").textContent = (backup.length / 1024).toFixed(1) + " KiB";
+        detail = 0;
+      }
+      for (const k of [...keys, "stroke"]) $(k).checked = true;
+      $("dark").value = $("bright").value = 100;
+      if (data[0].refined) {
+        resetSpots();
+        $("soften").checked = $("radial").checked = true;
+        $("strength").value = 100;
+      }
+      inspect();
+    }
+    function select(i) {
+      const next = (i + data.length) % data.length;
+      if (idx !== next && data[0].refined) {
+        eventIndex = -1;
+        $("junction").textContent = data[next].events.length + " 处";
+      }
+      idx = next;
+      project = null;
+      const r = data[idx];
+      $("pick").value = idx;
+      const buttons = [...$("strip").children];
+      buttons.forEach((b, j) => b.classList.toggle("active", j === idx));
+      buttons[idx].scrollIntoView({ block: "nearest", inline: "nearest" });
+      $("credit").textContent = "@" + r.artist + " ↗";
+      $("credit").href = r.source;
+      $("src").textContent =
+        r.dimensions.join(" × ") + " · " + (r.bytes / 1024).toFixed(1) + " KiB";
+      img = new Image();
+      img.onload = queue;
+      img.src = r.id + "/reference.png";
+      if (!r.fair) {
+        $("level").options[1].disabled = !r.fine;
+        if (!r.fine) $("level").value = "60000";
+      }
+      const script = document.createElement("script");
+      script.dataset.level = $("level").value;
+      script.src = r.id + "/" + $("level").value + ".js";
+      script.onload = () => script.remove();
+      document.head.append(script);
+      home();
+      reset();
+    }
+    data.forEach((r, i) => {
+      const name = i + 1 + " · " + r.game + " / " + r.id;
+      $("pick").add(new Option(name, i));
+      const b = document.createElement("button"),
+        t = new Image();
+      b.title = t.alt = name;
+      t.src = r.id + "/thumb.jpg";
+      b.append(t);
+      b.onclick = () => select(i);
+      $("strip").append(b);
+    });
+    $("pick").onchange = (e) => select(+e.target.value);
+    $("level").onchange = () => {
+      const old = [tx, ty, scale];
+      select(idx);
+      [tx, ty, scale] = old;
+    };
+    $("home").onclick = () => {
+      if (data[0].refined && spot) inspect();
+      home();
+    };
+    $("reset").onclick = reset;
+    $("single").onchange = () => inspect();
+    $("face").onclick = () => {
+      const [l, t, r, b] = data[idx].face;
+      scale = 0.84 / Math.max(r - l, b - t);
+      tx = 0.5 - (scale * (l + r)) / 2;
+      ty = 0.5 - (scale * (t + b)) / 2;
+      queue();
+    };
+    function change(event) {
+      if (selection < 0 || !project) return;
+      const k = $("single").value,
+        i = selection,
+        pen = k === "stroke",
+        s = project.stroke;
+      let p = project[k][i],
+        style;
+      if (pen) {
+        s.style ??= {};
+        style = s.style[i] ??= {};
+        style.scale = +$("width").value / 100;
+        if (event.target.id === "color") style.colored = true;
+        p = [s.colors[i], null, style.axis];
+      }
+      const suffix = (+$("opacity").value).toString(16).padStart(2, "0");
+      const a = $("color").value + suffix,
+        b = $("endColor").value + suffix;
+      $("endColor").disabled = !$("ramp").checked;
+      if ($("ramp").checked) {
+        let coords = p[2]?.slice(0, 4);
+        if (!coords) {
+          const pts = pen
+            ? ink[i].points
+            : p[1].flat().flatMap((e) => arcPoints[Math.abs(e) - 1]);
+          const bounds = pts.reduce(
+            ([l, r, t, b], [x, y]) => [
+              Math.min(x, l),
+              Math.max(x, r),
+              Math.min(y, t),
+              Math.max(y, b),
+            ],
+            [Infinity, -Infinity, Infinity, -Infinity],
+          );
+          const [l, r, t, b] = bounds;
+          coords = b - t > r - l ? [l, t, l, b] : [l, t, Math.max(l + 1, r), t];
+        }
+        const stops = (p[2]?.slice(4) ?? [a, b]).map(
+          (c) => c.slice(0, 7) + suffix,
+        );
+        stops[0] = a;
+        stops[stops.length - 1] = b;
+        p[2] = [...coords, ...stops];
+      } else p.length = 2;
+      p[0] = suffix === "ff" ? a.slice(0, 7) : a;
+      if (pen) {
+        style.axis = p[2];
+        s.colors[i] = a;
+        if (event.target.id === "width") detail = 0;
+      }
+      $("size").textContent =
+        (JSON.stringify(project).length / 1024).toFixed(1) + " KiB";
+      queue();
+    }
+    for (const id of ["color", "endColor", "ramp", "opacity", "width"])
+      $(id).oninput = change;
+    $("guides").oninput = $("seams").oninput = queue;
+    $("save").onclick = () => {
+      if (!project) return;
+      const a = document.createElement("a");
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(project)], { type: "application/json" }),
+      );
+      a.href = url;
+      a.download = data[idx].id + ".brush.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    for (const k of [...keys, "stroke", "dark", "bright"]) $(k).oninput = queue;
+    canvases.forEach((c, i) => {
+      c.previousElementSibling.querySelector("button").onclick = () => {
+        focus = focus === i ? -1 : i;
+        $("grid").classList.toggle("focus", focus >= 0);
+        canvases.forEach((e, j) =>
+          e.parentNode.classList.toggle("chosen", focus === j),
+        );
+        queue();
+      };
+      c.onwheel = (e) => {
+        e.preventDefault();
+        const box = c.getBoundingClientRect(),
+          x = (e.clientX - box.left) / box.width,
+          y = (e.clientY - box.top) / box.width;
+        const f =
+          Math.max(
+            1,
+            Math.min(MAX_SCALE, scale * Math.exp(-e.deltaY * 0.0015)),
+          ) / scale;
+        scale *= f;
+        tx = x - (x - tx) * f;
+        ty = y - (y - ty) * f;
+        if (scale === 1) home();
+        else queue();
+      };
+      let drag;
+      c.onpointerdown = (e) => {
+        c.setPointerCapture(e.pointerId);
+        drag = [e.clientX, e.clientY, tx, ty];
+        if (i === 1 && data[0].refined && spot) drag.push(spot[1], spot[2]);
+      };
+      c.onpointermove = (e) => {
+        if (!drag) return;
+        if (drag.length > 4 && spot) {
+          for (let j = 0; j < 2; j++)
+            spot[1 + j] =
+              Math.round(
+                (drag[4 + j] +
+                  (([e.clientX, e.clientY][j] - drag[j]) * 960) /
+                    (c.clientWidth * scale)) *
+                  10,
+              ) / 10;
+          queue();
+          return;
+        }
+        tx = drag[2] + (e.clientX - drag[0]) / c.clientWidth;
+        ty = drag[3] + (e.clientY - drag[1]) / c.clientWidth;
+        queue();
+      };
+      c.onpointercancel = () => (drag = null);
+      c.onpointerup = (e) => {
+        const click =
+          drag &&
+          drag.length === 4 &&
+          Math.hypot(e.clientX - drag[0], e.clientY - drag[1]) < 4;
+        drag = null;
+        const k = $("single").value;
+        if (!click || i !== 1 || !project || !shapes[k]) return;
+        const g = c.getContext("2d"),
+          box = c.getBoundingClientRect(),
+          r = c.width / box.width;
+        inspect(
+          shapes[k].findLastIndex((p) =>
+            g.isPointInPath(
+              p,
+              (e.clientX - box.left) * r,
+              (e.clientY - box.top) * r,
+              k === "stroke" ? "nonzero" : "evenodd",
+            ),
+          ),
+        );
+      };
+    });
+    const MAX_SCALE = 65536;
+    window.onresize = queue;
+    window.onkeydown = (e) => {
+      if (["INPUT", "SELECT"].includes(e.target.tagName)) return;
+      if (e.key === "ArrowLeft") select(idx - 1);
+      if (e.key === "ArrowRight") select(idx + 1);
+    };
+    select(
+      Math.max(
+        0,
+        data.findIndex((r) => r.id === 8659492),
+      ),
+    );
+  </script>
+</html>

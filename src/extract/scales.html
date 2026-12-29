@@ -1,0 +1,95 @@
+<!doctype html><meta charset=utf-8><title>Brush · 多尺度提线</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#d6dde2;font:14px system-ui;color:#203447}
+header,section{display:flex;align-items:center;gap:8px;background:#162936;color:white;padding:10px;flex-wrap:wrap}
+section{padding:6px 12px;background:#fff;color:#345;height:42px}
+button,select{font:inherit;color:#183549;background:#edf4fa;padding:4px 9px;border:0;border-radius:4px;cursor:pointer}
+main{display:grid;grid-template-columns:1fr 1fr;gap:3px}canvas{width:100%;height:calc(50vh - 83px);min-height:240px;background:white;display:block;touch-action:none;cursor:grab}
+article{min-width:0}small{color:#bed0dc}a{color:#115d87;margin-left:auto}
+</style>
+<header><b>BRUSH / 多尺度提线</b><select id="art"></select><button id="eyes">双眼</button><button id="face">脸部</button><button id="all">整图</button><button id="compare">提线对照</button><button id="vector">矢量对照</button><button id="trace">缺口定位</button><label><input type=checkbox id="color">逐笔分色</label><small>滚轮缩放 · 拖动平移 · 每窗独立选版本</small></header>
+<main></main>
+<script>
+/*ENGINE*/
+const data=ROWS_JSON, by=id=>document.getElementById(id), art=by('art');
+const names={'original':'原画','512':'JKL 512','1024':'JKL 1024','1536':'JKL 1536','2048':'JKL 2048','interp':'插值 2× → JKL','sr':'超分 2× → JKL','median':'三尺度中位数'};
+let cx,cy,span,r,images,lines,frame=0;
+data.forEach((v,i)=>art.add(new Option((i+1)+' · '+v.game+' / '+v.id+(v.box?' ◆':''),i)));
+const panels=Array.from({length:4},()=>{
+ const el=document.createElement('article');el.innerHTML='<section><select></select><span></span><a download>下载</a></section><canvas></canvas>';
+ document.querySelector('main').append(el);
+ const [sel,label,a,c]=el.querySelectorAll('select,span,a,canvas');
+ sel.onchange=request;
+ c.onwheel=e=>{
+  e.preventDefault();const rect=c.getBoundingClientRect(),next=Math.min(4000,Math.max(4,span*Math.exp(.0015*e.deltaY)));
+  cx+=(e.clientX-rect.left-rect.width/2)*(span-next)/rect.width;cy+=(e.clientY-rect.top-rect.height/2)*(span-next)/rect.width;span=next;request()
+ };
+ c.onpointerdown=e=>c.setPointerCapture(e.pointerId);
+ c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId)){cx-=e.movementX*span/c.clientWidth;cy-=e.movementY*span/c.clientWidth;request()}};
+ return {sel,label,a,c};
+});
+function request(){if(!frame)frame=requestAnimationFrame(paint)}
+function paint(){
+ frame=0;
+ for(const {sel,label,a,c} of panels){
+  const k=sel.value,ratio=devicePixelRatio;
+  c.width=c.clientWidth*ratio;c.height=c.clientHeight*ratio;
+  let g=c.getContext('2d'),s=c.width/span;
+  g.translate(c.width/2,c.height/2);g.scale(s,s);g.translate(-cx,-cy);
+  if(k.includes(':')){
+   const [kind,key]=k.split(':'),[x,y]=r.box;
+   const url=r.id+'/crop/'+key+'/';
+   if(kind==='paths'){
+    a.href=url+'paths.json';label.textContent=r.paths[key].length+' 笔';
+    g.translate(x,y);g.scale(.5,.5);g.lineWidth=1;
+    r.paths[key].forEach((path,i)=>{
+     g.strokeStyle=by('color').checked?'hsl('+i*137.508+' 72% 38%)':'#111c26';
+     g.beginPath();for(const [u,v] of path)g.lineTo(u,v);g.stroke()
+    });
+   }else{
+    if(!images[k]){const im=images[k]=new Image();im.onload=request;im.src=url+kind+'.png'}
+    const im=images[k];a.href=im.src;label.textContent='局部';
+    if(im.naturalWidth)g.drawImage(im,x,y,512,512)
+   }
+   continue
+  }
+  if(k in names){
+   const im=images[k];a.href=im.src;label.textContent=im.naturalWidth+' × '+im.naturalHeight;
+   if(im.naturalWidth){const m=1024/Math.max(im.naturalWidth,im.naturalHeight),w=im.naturalWidth*m,h=im.naturalHeight*m;g.drawImage(im,(1024-w)/2,(1024-h)/2,w,h)}continue
+  }
+  const strokes=lines[k];label.textContent=strokes.length+' 笔';
+  a.href=r.id+'/'+k+'/final.brush';
+  const [x,y,u]=k.startsWith('crop')?r.box:[0,0,1024],m=(u-x)/960;
+  g.translate(x,y);g.scale(m,m);
+  strokes.forEach((p,i)=>{
+   g.fillStyle=by('color').checked?'hsl('+i*137.508+' 72% 38%)':'#111c26';
+   for(const chunk of sweep(p,Math.min(16,Math.max(1,Math.ceil(s*m/3)))))g.fill(chunk.shape);
+  })
+ }
+}
+function view(x,y,w){cx=x;cy=y;span=w;request()}
+function face(){
+ const [x,y,u,v]=r.face;
+ view(512*(x+u),512*(y+v),1150*Math.max(u-x,(v-y)*panels[0].c.clientWidth/panels[0].c.clientHeight))
+}
+function preset(keys){panels.forEach(({sel},i)=>sel.value=keys[i]);request()}
+function select(){
+ r=data[art.value];images={};lines={};
+ for(const k in names){const im=images[k]=new Image();im.onload=request;im.src=k==='original'?r.original:r.id+'/native/'+k+'.png'}
+ for(const k in r.code)lines[k]=decodeLayer('B6A',r.code[k]);
+ for(const {sel} of panels){
+  sel.replaceChildren();for(const k in names)sel.add(new Option(names[k],k));
+  for(const k in r.paths)for(const [mode,title] of Object.entries({line:'输入',center:'中心线',paths:'折线'}))sel.add(new Option(title+' · '+names[k],mode+':'+k));
+  for(const k in lines)sel.add(new Option((k.startsWith('crop')?'局部矢量 · ':'全图矢量 · ')+names[k.split('/')[1]],k))
+ }
+ by('trace').disabled=by('vector').disabled=!r.box;
+ by('compare').click();
+ if(r.id===8755417)view(502,357,Math.max(472,224*panels[0].c.clientWidth/panels[0].c.clientHeight));else face()
+}
+by('compare').onclick=()=>preset(['1024','2048','interp','sr']);
+by('trace').onclick=()=>preset(['line:2048','center:2048','paths:2048','crop/2048']);
+by('vector').onclick=()=>preset(['1024','full/1024','crop/1024','crop/sr']);
+by('eyes').onclick=()=>{art.value=data.findIndex(v=>v.id===8755417);select()};
+by('face').onclick=face;by('all').onclick=()=>view(512,512,1024*Math.max(1,panels[0].c.clientWidth/panels[0].c.clientHeight));
+art.onchange=select;by('color').onchange=request;onresize=request;by('eyes').click()
+</script>

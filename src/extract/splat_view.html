@@ -1,0 +1,123 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brush · Bézier Splatting</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff2f4;color:#152f40;font:14px system-ui;display:flex;flex-direction:column;height:100dvh}
+header,nav,footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 18px}
+header{background:#162c3a;color:#fff}header b{font-size:17px;letter-spacing:.4px;margin-right:12px}
+nav{background:#fff;border-bottom:1px solid #dde4e9}button,select,a{border:none;cursor:pointer;font:inherit;padding:6px 11px;color:#173042;background:#eaf0f4;border-radius:5px;text-decoration:none}
+button[aria-pressed=true],button:hover{color:white;background:#087463}label{display:flex;align-items:center;gap:4px}
+input{accent-color:#007567}a{margin-left:auto}main{display:grid;flex:1;gap:2px;min-height:340px;background:#c9d2d9}
+article{position:relative;min-width:0;min-height:0;background:white}canvas{position:absolute;width:100%;height:100%;touch-action:none;cursor:grab}
+strong{position:absolute;top:10px;left:12px;color:#1c4056;background:#eef4f9ef;padding:6px 11px;border-radius:5px;pointer-events:none}
+strong.green{background:#006b5eee;color:white}footer{font-size:13px;justify-content:space-between}#summary{color:#b6d8dc}
+@media(max-width:700px){header,nav,footer{padding:6px;gap:4px}body{font-size:12px}button,select,a{padding:5px 7px}strong{font-size:11px;top:4px;left:5px}}
+</style>
+<header><b>BRUSH　/　Bézier Splatting</b><select id="art"></select><span id="summary"></span><a id="download">下载曲线参数</a></header>
+<nav><button data-mode="solo">仅看高斯</button><button data-mode="compare">三版对照</button><button data-mode="white">白笔作用</button><button data-mode="official">核对原生渲染</button><button data-mode="orig">彩色原图</button>
+<button id="full">完整裁剪</button><button id="eyes">双眼</button><button id="detail">眼睑</button><label><input type="checkbox" id="keep" checked>保留近白笔画</label></nav>
+<main></main><footer><span id="status"></span><span>滚轮缩放 · 拖动平移 · 双击复位 · 近白指 RGB 均值大于 0.95</span></footer>
+<script>
+/*ENGINE*/
+const data=DATA_JSON
+const by=id=>document.getElementById(id),main=document.querySelector("main")
+const modes={solo:["gs"],compare:["jkl","gs","brush"],white:["jkl","gs","hide"],official:["cuda","gs"],orig:["orig","jkl","gs"]}
+const names={gs:"Bézier Splatting · 实时",hide:"隐藏近白笔画",cuda:"官方 CUDA · 1024 像素",jkl:"JKL · 灰度目标",orig:"彩色原图 · 局部",brush:"路径集成 · B6A 分段版"}
+const eyes={"8755417":[615,505,788,365],"8659492":[502,337,980,460],"9246148":[517,429,572,249]}
+let mode="solo",art,params,images,brushes,cloud,views,frame=0,focus=null,zoom=1,x=512,y=512,fit=1
+
+/*SPLAT*/
+function draw(c,key,cx,cy,s){
+ if(key==="gs"||key==="hide")return renderGS(c,key==="hide",cx,cy,s,cloud)
+ const ctx=c.getContext("2d")
+ ctx.fillStyle="white";ctx.fillRect(0,0,c.width,c.height)
+ ctx.save();ctx.translate(c.width/2,c.height/2);ctx.scale(s,s);ctx.translate(-cx,-cy)
+ if(key==="brush"){
+  ctx.scale(1024/960,1024/960);ctx.fillStyle="black"
+  for(const stroke of brushes)for(const chunk of sweep(stroke,Math.min(16,Math.max(4,Math.ceil(s)))))ctx.fill(chunk.shape)
+ }else if(images[key].naturalWidth)ctx.drawImage(images[key],0,0,1024,1024)
+ ctx.restore()
+}
+let moving=0
+function preview(){
+ clearTimeout(moving)
+ moving=setTimeout(()=>{moving=0;request()},110)
+ request()
+}
+function request(){if(!frame)frame=requestAnimationFrame(paint)}
+function paint(){
+ frame=0
+ const c=views[0].c
+ fit=Math.min(c.clientWidth/focus[2],c.clientHeight/focus[3])
+ const scale=fit*zoom
+ for(const view of views){
+  const {c,key,label}=view
+  const ratio=Math.min(devicePixelRatio,2)
+  const w=Math.round(c.clientWidth*ratio),h=Math.round(c.clientHeight*ratio)
+  if(c.width!==w)c.width=w
+  if(c.height!==h)c.height=h
+  const k=key==="gs"&&!by("keep").checked?"hide":key
+  label.textContent=names[k];label.className=k==="gs"?"green":""
+  const g=scale*ratio
+  if(moving&&(k==="gs"||k==="hide"||k==="brush")){
+   const ctx=c.getContext("2d")
+   if(!view.cache||view.cacheKey!==k){
+    view.cache=document.createElement("canvas")
+    view.cache.width=view.cache.height=640
+    draw(view.cache,k,512,512,640/1024)
+    view.cacheKey=k
+   }
+   ctx.fillStyle="white";ctx.fillRect(0,0,w,h)
+   ctx.drawImage(view.cache,w/2-x*g,h/2-y*g,1024*g,1024*g)
+  }else draw(c,k,x,y,g)
+ }
+ by("status").textContent=(scale*100).toFixed(0)+"%　·　"+(moving?"移动预览":"高斯按参数重绘，参考图按像素缩放")
+}
+function reset(box){focus=box;[x,y]=box;zoom=1;request()}
+function layout(m){
+ mode=m;main.replaceChildren()
+ const list=modes[m],stack=list.length>1&&innerWidth<720
+ main.style.gridTemplateColumns='repeat('+(stack?1:list.length)+',1fr)'
+ main.style.gridTemplateRows='repeat('+(stack?list.length:1)+',1fr)'
+ by("keep").disabled=m==="white"
+ if(m==="white")by("keep").checked=true
+ document.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.mode===m))
+ views=list.map(key=>{
+  const a=document.createElement("article"),c=document.createElement("canvas"),label=document.createElement("strong")
+  main.append(a);a.append(c,label)
+  c.onwheel=e=>{
+   e.preventDefault()
+   const box=c.getBoundingClientRect(),next=Math.max(.25,Math.min(40,zoom*Math.exp(-e.deltaY*.0015)))
+   x+=(e.clientX-box.left-box.width/2)*(1/zoom-1/next)/fit
+   y+=(e.clientY-box.top-box.height/2)*(1/zoom-1/next)/fit
+   zoom=next;preview()
+  }
+  c.onpointerdown=e=>c.setPointerCapture(e.pointerId)
+  c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId)){x-=e.movementX/(fit*zoom);y-=e.movementY/(fit*zoom);preview()}}
+  c.ondblclick=()=>reset(focus)
+  return {c,key,label}
+ })
+ request()
+}
+function choose(k){
+ art=k
+ const row=data[k]
+ params=new Float32Array(Uint8Array.from(atob(row.data),c=>c.charCodeAt(0)).buffer)
+ cloud=sample(params);brushes=decodeLayer("B6A",row.brush)
+ images={}
+ for(const key of ["cuda","jkl","orig"]){
+  const im=images[key]=new Image();im.onload=()=>{if(modes[mode].includes(key))request()};im.src="data:image/png;base64,"+row[key]
+ }
+ by("summary").textContent=cloud.length+" 条曲线　·　"+cloud.filter(c=>c.white).length+" 条近白　·　"+(params.byteLength/1024).toFixed(1)+" KiB"
+ by("download").download=k+".bin";by("download").href="data:application/octet-stream;base64,"+row.data
+ reset(eyes[k]);layout(mode)
+}
+for(const k of ["8755417","8659492","9246148"])by("art").add(new Option(k,k))
+by("art").onchange=e=>choose(e.target.value)
+by("keep").onchange=request
+by("eyes").onclick=()=>reset(eyes[art])
+by("full").onclick=()=>reset([512,512,1024,1024])
+by("detail").onclick=()=>reset({"8755417":[450,519,304,164],"8659492":[764,354,355,178],"9246148":[632,448,258,165]}[art])
+for(const b of document.querySelectorAll("[data-mode]"))b.onclick=()=>layout(b.dataset.mode)
+onresize=()=>layout(mode)
+choose(by("art").value)
+</script></html>

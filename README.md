@@ -1,6 +1,26 @@
 # Brush · 动态插画工程与差分展示
 
-从彩色插画提取线稿，将线条编码成可编辑、可变宽的 Bézier 笔画，再用共享边界的色块重建画面。当前可以独立运行线稿解码和局部选笔，自动四层分解仍在[等待可验证的模型发布](WORKFLOW-RELEASE.md)。
+[逐图 90% 的多笔拟合](BRUSH-GAUSS.md) · [双眼和逐笔对照](build/fusion/brush-gauss/restore/index.html) · [三笔合一](build/fusion/brush-gauss/restore/triple.png) · [眼部分色](build/fusion/brush-gauss/restore/8755417-compare.png) · [路径包](build/fusion/brush-gauss/restore/paths.zip)
+
+[StripMaker 与 StrokeStrip 联合拟合](BRUSH-GAUSS.md#重描线的联合拟合) · [逐笔查看](build/fusion/brush-gauss/strips/index.html) · [发丝合并示例](build/fusion/brush-gauss/strips/pair.png)
+
+[接笔前清理实验](BRUSH-GAUSS.md#接笔前清理实验) · [逐笔对照](build/fusion/brush-gauss/ordering/index.html) · [眼部与眉毛](build/fusion/brush-gauss/ordering/compare.png)
+
+[Brush 结构清理与遮挡接笔](BRUSH-GAUSS.md) · [眼部分色对照](build/fusion/brush-gauss/structure/compare.png) · [同步对照与单笔检查](build/fusion/brush-gauss/index.html) · [路径和外观包](build/fusion/brush-gauss/paths.zip)
+
+[高斯曲线的压缩、编辑与放大验证](SPLAT.md) · [单笔编辑器](build/fusion/splat/edit.html) · [高斯与路径集成对照](build/fusion/splat/index.html)
+
+[Gaussian Splatting 与路径集成实验](FUSION.md) · [单笔检查与跨尺度补线](build/fusion/index.html)
+
+[已有矢量化方法实测](PRIOR.md) · [交叉线与 Bézier 对照](build/prior/index.html)
+
+[多尺度提线与笔画恢复](SCALES.md) · [双眼与发丝同步对照](build/scales/index.html)
+
+[密集线条与眼部重建](FLOW.md) · [同步放大对照](build/brush-flow/index.html)
+
+[交叉换接与局部柔光](REFINED.md) · [32 张交互对照](build/brush-refined/index.html) · [平滑线稿与共边 Fill](FAIR.md) · [四层矢量插画](LIGHT.md) · [提线与底色实验](EXTRACTION.md) · [提取对照](build/extract/index.html)
+
+从彩色插画提取线稿，将线条编码成可编辑、可变宽的 Bézier 笔画，再用共享边界的色块重建画面。已在 32 张插画上生成可独立显示的线稿、底色、阴影与高光。光影由底色与成图的差异估算。另见[四层模型发布情况](WORKFLOW-RELEASE.md)。
 
 ## 快速体验
 
@@ -95,7 +115,7 @@ python -m unittest discover -s src/brush-gallery
 
 **已完成**　跑通提线、中心线提取、交叉分支配对、估宽、压缩与重绘。B6A 采用保峰谷版，起点保持独立的十进制绝对坐标。八幅样本共 7,100 笔、215,219 字节、147,724 Token（o200k_base）。从图像估出的宽度与笔序无法证明作者实际的压感和下笔次序。
 
-**下一步**　用固定构图的背景替换和服装改色验证四层一致性。现有眼睛笔画标注仅示范局部选笔。对象补全、四层分解和 PSD 导出尚未端到端验证。
+**下一步**　用固定构图的背景替换和服装改色验证四层一致性。现有眼睛笔画标注仅示范局部选笔。对象补全、跨差分图层对应和 PSD 导出尚未端到端验证。
 
 ## 从这里开始
 

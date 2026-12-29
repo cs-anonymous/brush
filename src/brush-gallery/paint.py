@@ -28,8 +28,9 @@ def source(folder, d):
     )
 
 
-def line(src, folder):
-    code = (folder / "V4.brush").read_text()
+def line(src, folder, code=None):
+    if code is None:
+        code = (folder / "V4.brush").read_text()
     colors = []
     for _, points in b6.decode(alpha.convert(code, True)):
         x, y = np.clip(np.rint(points[:, :2]).astype(int), 0, N - 1).T

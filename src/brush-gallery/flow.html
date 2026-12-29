@@ -1,0 +1,69 @@
+<!doctype html><meta charset=utf-8><title>Brush · 线稿诊断</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e3e7ea;font:14px system-ui;color:#243442}
+header,section{display:flex;align-items:center;gap:10px;background:#152533;color:white;padding:12px;flex-wrap:wrap}
+section{padding:6px 12px;background:#fff;color:#345;height:40px}
+button,select{font:inherit;color:#183549;background:#edf4fa;padding:4px 10px;border:0;border-radius:4px;cursor:pointer}
+main{display:grid;grid-template-columns:1fr 1fr;gap:3px}canvas{width:100%;height:calc(50vh - 76px);min-height:240px;background:white;display:block;touch-action:none;cursor:grab}
+article{min-width:0}small{color:#bed0dc}a{color:#115d87;margin-left:auto}
+</style>
+<header><b>BRUSH / 线稿诊断</b><select id="art"></select><button id="eye">截图眼部</button><button id="face">脸部</button><button id="all">整图</button><label><input type=checkbox id="color">逐笔分色</label><small>滚轮缩放 · 拖拽平移 · 各窗可切换阶段</small></header>
+<main></main>
+<script>
+/*ENGINE*/
+const data=DATA, by=id=>document.getElementById(id), art=by('art');
+const names=['原画','JKL 提取','VMV 压缩初稿','上版','自动清理','人工引导'];
+let cx,cy,span,images,lines,frame=0;
+data.forEach((r,i)=>art.add(new Option((i+1)+' · '+r.game+' / '+r.id,i)));
+const panels=Array.from({length:4},()=>{
+ const el=document.createElement('article');el.innerHTML='<section><select></select><span></span><a download>下载 .brush</a></section><canvas></canvas>';
+ document.querySelector('main').append(el);
+ const [sel,label,a,c]=el.querySelectorAll('select,span,a,canvas');
+ sel.onchange=request;
+ c.onwheel=e=>{
+  e.preventDefault();const r=c.getBoundingClientRect(),next=Math.min(4000,Math.max(4,span*Math.exp(.0015*e.deltaY)));
+  cx+=(e.clientX-r.left-r.width/2)*(span-next)/r.width;cy+=(e.clientY-r.top-r.height/2)*(span-next)/r.width;span=next;request()
+ };
+ c.onpointerdown=e=>c.setPointerCapture(e.pointerId);
+ c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId)){cx-=e.movementX*span/c.clientWidth;cy-=e.movementY*span/c.clientWidth;request()}};
+ return {sel,label,a,c};
+});
+function request(){if(!frame)frame=requestAnimationFrame(paint)}
+function paint(){
+ frame=0;
+ for(const {sel,label,a,c} of panels){
+  const k=+sel.value,ratio=devicePixelRatio;
+  c.width=c.clientWidth*ratio;c.height=c.clientHeight*ratio;
+  let g=c.getContext('2d'),s=c.width/span;
+  g.translate(c.width/2,c.height/2);g.scale(s,s);g.translate(-cx,-cy);
+  a.hidden=k<2;label.textContent='';
+  if(k<2){const im=images[k];if(im.naturalWidth)g.drawImage(im,0,0,960,960);continue}
+  const strokes=lines[k-2];label.textContent=strokes.length+' 笔';
+  a.href=data[art.value].id+'/'+['initial','before','auto','guided'][k-2]+'.brush';
+  const h=c.height/s;
+  strokes.forEach((p,i)=>{
+   if(p.left>cx+span/2+8||p.right<cx-span/2-8||p.top>cy+h/2+8||p.bottom<cy-h/2-8)return;
+   g.fillStyle=by('color').checked?'hsl('+i*137.508+' 72% 38%)':'#111c26';
+   for(const chunk of sweep(p,Math.min(24,Math.max(1,Math.ceil(s/3)))))g.fill(chunk.shape);
+  })
+ }
+}
+function view(x,y,w){cx=x;cy=y;span=w;request()}
+function face(){
+ const [x,y,u,v]=data[art.value].face;
+ view(480*(x+u),480*(y+v),1100*Math.max(u-x,(v-y)*panels[0].c.clientWidth/panels[0].c.clientHeight))
+}
+function select(){
+ const r=data[art.value];
+ images=['reference','line'].map(n=>{let im=new Image();im.onload=request;im.src=r.id+'/'+n+'.png';return im});
+ lines=r.codes.map(s=>decodeLayer('B6A',s));
+ panels.forEach(({sel},i)=>{
+  sel.replaceChildren();names.slice(0,2+lines.length).forEach((n,j)=>sel.add(new Option(n,j)));
+  sel.value=(lines.length===4?[1,3,4,5]:[0,1,3,4])[i];
+ });
+ if(lines.length===4)view(425,341,Math.max(202,143*panels[0].c.clientWidth/panels[0].c.clientHeight));else face()
+}
+by('eye').onclick=()=>{art.value=data.findIndex(r=>r.id===8755417);select()};
+by('face').onclick=face;by('all').onclick=()=>view(480,480,960*Math.max(1,panels[0].c.clientWidth/panels[0].c.clientHeight));
+art.onchange=select;by('color').onchange=request;onresize=request;by('eye').click()
+</script>

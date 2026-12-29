@@ -1,0 +1,130 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>Brush · 路径集成实验</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px system-ui;color:#18364a;background:#d1dde2}
+header,section,footer{display:flex;align-items:center;gap:10px;background:#172f40;color:white;padding:10px 14px;flex-wrap:wrap}
+button,select{border:none;border-radius:4px;padding:5px 10px;font:inherit;background:#eaf2f7;color:#153244;cursor:pointer}
+main{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+article{min-width:0;background:white}section{background:white;color:#456;height:44px;padding:6px 10px}a{color:#19628a;margin-left:auto}
+canvas{display:block;width:100%;height:calc(50vh - 94px);min-height:220px;touch-action:none;cursor:grab}
+footer{background:#fff;color:#234;padding:8px 14px}i{font-style:normal;font-weight:650}small{color:#bdd6e4}
+aside{position:fixed;bottom:0;left:0;right:0;padding:10px 14px;background:#142d40;color:white}
+aside code{display:block;overflow:auto;white-space:pre;margin-top:5px}
+aside button{margin-left:12px}
+</style>
+<header><b>BRUSH / 路径集成</b><select id="art"></select>
+<button id="fit">全图</button><button id="eyes">双眼</button><button id="detail">下眼睑</button>
+<button id="native">原生结果</button><button id="paths">中心线</button><button id="effect">集成对照</button><button id="ablation">消融</button><button id="origin">路径来源</button>
+<button id="weight">墨量</button><button id="gap">2048 缺口</button><button id="repair">补线来源</button><small>滚轮缩放 · 拖动平移 · 点笔画查来源</small></header>
+<main></main>
+<footer>来源图例 <i style="color:#707c89">VMV</i> <i style="color:#007cc4">DeepSketch</i> <i style="color:#078561">PolyVector</i> <i style="color:#ad36ab">GVS</i> <i style="color:#e35011">Liu</i> <i style="color:#bd8000">VMV 1024 补线</i><span id="info"></span></footer>
+<aside hidden id="pick"><span id="pickLabel"></span><button id="omit">临时隐藏</button><button id="close">关闭</button><code id="row"></code></aside>
+<script>
+/*ENGINE*/
+const rows=ROWS_JSON, by=id=>document.getElementById(id),art=by('art')
+const labels={orig:'彩色原图',jkl:'JKL',base:'VMV 基线',pruned:'仅删冗余',classic:'VMV + Deep + Poly',fusion:'整条集成',segments:'允许 Bézier 分段',sources:'来源 · 分段',whole:'来源 · 整条',gvs:'GVS 原生',liu:'Liu 原生',GVS:'GVS 中心线',Liu:'Liu 全部中心线',weighted:'Liu 墨量示意',hi:'JKL 2048',hiBase:'2048 · VMV',hiPruned:'2048 · 仅删冗余',hiScale:'2048 · 加 VMV 1024',hiOther:'2048 · 加其他方法',hiMix:'2048 · 全部集成',hiSource:'2048 · 集成来源'}
+const brush=k=>k==='hiSource'?'hiMix':k==='sources'?'segments':k==='whole'?'fusion':k
+const color=s=>s==='VMV1024'?'#bd8000':s.startsWith('Deep')?'#007cc4':s.startsWith('Poly')?'#078561':s.startsWith('GVS')?'#ad36ab':s.startsWith('Liu')?'#e35011':'#707c89'
+let chosen=null
+let x=512,y=512,span=1024,r,images,lines,frame=0
+const panels=Array.from({length:4},()=>{
+ const el=document.createElement('article')
+ el.innerHTML='<section><select></select><span></span><a download>下载</a></section><canvas></canvas>'
+ document.querySelector('main').append(el)
+ const [sel,desc,a,c]=el.querySelectorAll('select,span,a,canvas')
+ for(const k in labels)sel.add(new Option(labels[k],k))
+ sel.onchange=clearPick
+ c.onwheel=e=>{
+  e.preventDefault()
+  const b=c.getBoundingClientRect(),n=Math.min(4500,Math.max(3,span*Math.exp(e.deltaY*.0015)))
+  x+=(e.clientX-b.left-b.width/2)*(span-n)/b.width
+  y+=(e.clientY-b.top-b.height/2)*(span-n)/b.width
+  span=n;request()
+ }
+ let start
+ c.onpointerdown=e=>{start=[e.clientX,e.clientY];c.setPointerCapture(e.pointerId)}
+ c.onpointerup=e=>{
+  if(!start||Math.hypot(e.clientX-start[0],e.clientY-start[1])>3)return
+  const b=c.getBoundingClientRect()
+  inspect(brush(sel.value),(x+(e.clientX-b.left-b.width/2)*span/b.width)*960/1024,(y+(e.clientY-b.top-b.height/2)*span/b.width)*960/1024,3*span/b.width)
+ }
+ c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId)){x-=e.movementX*span/c.clientWidth;y-=e.movementY*span/c.clientWidth;request()}}
+ return {sel,desc,a,c}
+})
+function clearPick(){chosen=null;by('pick').hidden=true;request()}
+by('close').onclick=clearPick
+by('omit').onclick=()=>{
+ chosen.hide=!chosen.hide;by('omit').textContent=chosen.hide?'恢复显示':'临时隐藏';request()
+}
+function inspect(key,u,v,margin){
+ if(!lines[key])return clearPick()
+ let best=margin,index=-1
+ lines[key].forEach((stroke,i)=>{
+  for(const [a,b,t] of spline(stroke.points,null,2)){
+   const d=Math.hypot(a-u,b-v)-stroke.width(t)
+   if(d<best){best=d;index=i}
+  }
+ })
+ if(index<0)return clearPick()
+ chosen={key,index,hide:false}
+ const [source,id]=r.meta[key][index]
+ by('pickLabel').textContent=labels[key]+' · 第 '+(index+1)+' 笔 · '+source+' #'+id+' · '+lines[key][index].points.length+' 个锚点'
+ by('row').textContent=r.code[key].split('\n')[index+2]
+ by('omit').textContent='临时隐藏'
+ by('pick').hidden=false;request()
+}
+function request(){if(!frame)frame=requestAnimationFrame(paint)}
+function draw(c,k,u,v,w){
+ const g=c.getContext('2d'),s=c.width/w,key=brush(k)
+ g.fillStyle='white';g.fillRect(0,0,c.width,c.height)
+ g.save();g.translate(c.width/2,c.height/2);g.scale(s,s);g.translate(-u,-v)
+ if(lines[key]){
+  g.scale(1024/960,1024/960)
+  for(const [i,stroke] of lines[key].entries()){
+   if(chosen?.key===key&&chosen.index===i)continue
+   g.fillStyle=k===key?'black':color(r.meta[key][i][0])
+   for(const part of sweep(stroke,Math.min(16,Math.max(4,Math.ceil(s)))))g.fill(part.shape)
+  }
+  if(chosen?.key===key&&!chosen.hide){
+   g.fillStyle='#ed2157'
+   for(const part of sweep(lines[key][chosen.index],6))g.fill(part.shape)
+  }
+ }else{
+  if(!images[k]){const im=images[k]=new Image();im.onload=request;im.src=r.files[k]}
+  if(images[k].naturalWidth)g.drawImage(images[k],0,0,1024,1024)
+ }
+ g.restore()
+}
+function paint(){
+ frame=0
+ for(const {sel,desc,a,c} of panels){
+  const k=sel.value,key=brush(k)
+  c.width=c.clientWidth*devicePixelRatio;c.height=c.clientHeight*devicePixelRatio
+  draw(c,k,x,y,span)
+  a.href=r.files[key]
+  desc.textContent=k==='weighted'?'等宽示意 · 无遮挡':lines[key]?lines[key].length+' 笔 · '+(r.code[key].length/1024).toFixed(1)+' KiB':r.counts[k]?r.counts[k]+' 条 · 等宽诊断 SVG':'像素参考'
+  a.textContent=k==='weighted'?'下载 SVG':lines[key]?'下载 .brush':r.counts[k]?'下载 SVG':'下载参考图'
+ }
+ by('info').textContent=panels.some(p=>p.sel.value.startsWith('hi'))?'2048 为提线尺寸，所有局部均为 1024 × 1024':'分段版采用 '+r.summary
+}
+function ready(){return !frame&&panels.every(p=>lines[brush(p.sel.value)]||images[p.sel.value]?.naturalWidth)}
+function view(u,v,w){x=u;y=v;span=w;request()}
+function preset(keys){clearPick();keys.split(' ').forEach((k,i)=>panels[i].sel.value=k);request()}
+function select(){
+ r=rows[art.value];images={};lines={}
+ for(const k in r.code)lines[k]=decodeLayer('B6A',r.code[k])
+ by('effect').click();by('fit').click()
+}
+by('fit').onclick=()=>view(512,512,1024*Math.max(1,panels[0].c.clientWidth/panels[0].c.clientHeight))
+by('eyes').onclick=()=>{art.value='8755417';select();view(621,507,Math.max(780,345*panels[0].c.clientWidth/panels[0].c.clientHeight))}
+by('detail').onclick=()=>{art.value='8755417';select();view(460,555,310)}
+by('weight').onclick=()=>preset('jkl liu Liu weighted')
+by('gap').onclick=()=>{art.value='8755417';select();view(447,513,340);preset('hi hiBase hiScale hiMix')}
+by('repair').onclick=()=>{art.value='8755417';select();view(447,513,340);preset('hi hiBase hiOther hiSource')}
+by('native').onclick=()=>preset('orig jkl gvs liu')
+by('paths').onclick=()=>preset('jkl base GVS Liu')
+by('effect').onclick=()=>preset('jkl base fusion segments')
+by('ablation').onclick=()=>preset('pruned classic fusion segments')
+by('origin').onclick=()=>preset('jkl base whole sources')
+for(const k of ['8755417','8659492','9246148'])art.add(new Option(k,k))
+art.onchange=select;onresize=request;by('eyes').click()
+</script></html>

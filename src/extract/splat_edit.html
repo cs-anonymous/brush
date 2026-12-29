@@ -1,0 +1,426 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brush · 高斯曲线编辑</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf1f2;color:#203744;font:14px system-ui;display:flex;flex-direction:column;height:100dvh}
+header,nav,section,.row,footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+header{padding:14px 19px;background:#172e3a;color:white}
+header b{font-size:17px;margin-right:14px;letter-spacing:.04em}header small{color:#b9d3dc}
+button,input,select{font:inherit;accent-color:#007869}
+button,select,.button{border-radius:6px;background:#eaf0f3;color:#213e4a;padding:7px 11px;cursor:pointer;border:0}
+button:hover,.button:hover,select:hover{background:#d2e6ea}
+button:disabled{opacity:.48;cursor:default}button[aria-pressed=true],.primary{background:#007665;color:white}
+.primary:hover{background:#046355}nav{padding:10px 18px;background:white;border-bottom:1px solid #cfdbdf}
+.spacer{flex:1}label{display:flex;align-items:center;gap:5px}
+main{display:flex;min-height:430px;flex:1}#work{flex:1;position:relative;background:white;overflow:hidden}
+canvas{width:100%;height:100%;display:block;position:absolute;touch-action:none;cursor:crosshair}
+#view{cursor:default}.tag{position:absolute;left:16px;top:15px;color:#075f56;background:#e2f4efef;padding:7px 11px;border-radius:5px;pointer-events:none;font-weight:600}
+aside{width:288px;overflow:auto;border-left:1px solid #cfdce0;background:#fafcfc}
+section{padding:15px;border-bottom:1px solid #d7e2e6;gap:11px}
+.row{width:100%}section b{font-size:15px}section small,footer{color:#536977;line-height:1.6}
+input[type=number]{width:76px;padding:6px;border:1px solid #beccd2;border-radius:5px}
+input[type=range]{min-width:65px;flex:1;width:100px}input[type=color]{width:46px;height:30px;padding:1px;background:white;border:1px solid #b6c9ce}
+output{font:13px monospace;min-width:46px;text-align:right}
+footer{padding:8px 18px;font-size:13px}
+#hint{color:#006757}
+@media(max-width:750px){
+ body{height:auto;font-size:13px}header,nav,section{padding:9px;gap:6px}
+ main{flex-direction:column}#work{flex:none;height:48dvh;min-height:280px}
+ aside{width:100%;overflow:visible}header small{display:none}.spacer{flex:0}
+}
+</style>
+<header><b>BRUSH &nbsp; / &nbsp; 高斯曲线编辑</b><select id="art" aria-label="样例"></select>
+<small id="size"></small><div class="spacer"></div>
+<label class="button">打开文件<input type="file" id="open" accept=".bgs,.bin" hidden></label>
+<button id="save">保存原精度</button><button class="primary" id="pack">保存 BGS</button></header>
+<nav>
+<button id="full">整图</button><button id="eyes">双眼</button><button id="eye">眼睑</button>
+<button id="eight">8×</button><button id="minus">－</button><button id="plus">＋</button>
+<output id="zoom"></output><div class="spacer"></div>
+<button id="before">对照原版</button><button id="slim">预览精简版</button><button id="clean">清理浅短段</button><button id="undo">撤销</button>
+</nav>
+<main>
+<div id="work"><canvas id="view"></canvas><canvas id="overlay"></canvas><span id="tag" class="tag"></span></div>
+<aside>
+<section>
+<div class="row"><b>曲线</b><span class="spacer"></span><button id="prev">‹</button><label># <input type="number" id="id" min="0"></label><button id="next">›</button></div>
+<div class="row"><button id="ink">示例 · 深色笔</button><button id="white">示例 · 白笔</button></div>
+<div class="row"><label><input id="handles" type="checkbox" checked> 控制点</label><label><input id="move" type="checkbox"> 移动整条</label></div>
+<div class="row"><button id="hide">隐藏此笔</button><button id="reset">还原此笔</button></div>
+<small id="info"></small>
+</section>
+<section>
+<div class="row"><b>笔刷参数</b><span class="spacer"></span><input id="color" type="color" aria-label="笔刷颜色"></div>
+<div class="row"><span>编辑范围</span><select id="part" aria-label="编辑范围"><option value="-1">整条 · 10 点</option><option value="0">第 1 段 · 4 点</option><option value="1">第 2 段 · 4 点</option><option value="2">第 3 段 · 4 点</option></select></div>
+<div class="row">粗细 σ <input id="sigma" type="range" min="0.001" max="12" step="0.001"><output></output></div>
+<div class="row">第 1 段 <input id="a0" type="range" min="0" max="1" step="0.001"><output></output></div>
+<div class="row">第 2 段 <input id="a1" type="range" min="0" max="1" step="0.001"><output></output></div>
+<div class="row">第 3 段 <input id="a2" type="range" min="0" max="1" step="0.001"><output></output></div>
+<small>粗细为横向高斯标准差，单位为原图像素。拖动红色端点也会移动相邻段的共用端点。颜色和粗细作用于整条曲线。</small>
+</section>
+<section>
+<b>导出画面</b><div class="row"><button id="png">整图 PNG 4×</button><button id="compact">精简版 BGS</button></div>
+<small>原精度与 BGS 保存当前曲线。隐藏会把该笔三段透明度都存为零。精简版只导出未编辑样例。清理版独立打开，已移除空笔，剩余曲线重新编号。</small>
+</section>
+</aside>
+</main>
+<footer><span id="hint">点击选笔 · 拖动控制点 · 拖空白平移 · 滚轮缩放</span><span class="spacer"></span>白色笔画也参与遮挡 · 编号从 0 开始</footer>
+<script>
+/*ENGINE*/
+const records=DATA_JSON
+const el=id=>document.getElementById(id),c=el("view"),o=el("overlay"),ctx=o.getContext("2d")
+const zoomEyes={"8755417":[615,505,788,365],"8659492":[502,337,980,460],"9246148":[517,429,572,249]}
+const controls=["sigma","a0","a1","a2"],fields=[26,23,24,25]
+const states=new Map()
+let st,id,x,y,s,frame=0,mode="edit",drag=null
+const sel=()=>st.P.subarray(id*28,id*28+28)
+const hint=m=>el("hint").textContent=m
+// A moving control point changes only its own layer. Cache the foreground
+// and background at the current zoom, then redraw the selected curve alone.
+// Full precision compositing is restored as soon as the interaction finishes.
+// The worker receives only the small parameter array. Obsolete views
+// are discarded, and only the newest queued view needs to be rendered.
+let worker=null,busy=false,pending=null,stable=null
+if(typeof OffscreenCanvas==="function"&&typeof Worker==="function"){
+ try{
+  const code=[sample,compositeRow,renderGS].map(f=>f.toString()).join("\n")+`
+  onmessage=({data:{w,h,x,y,s,P,key}})=>{
+   const out=new OffscreenCanvas(w,h)
+   renderGS(out,false,x,y,s,sample(P))
+   const bitmap=out.transferToImageBitmap()
+   postMessage({key,bitmap},[bitmap])
+  }`
+  const url=URL.createObjectURL(new Blob([code],{type:"text/javascript"}))
+  worker=new Worker(url)
+  URL.revokeObjectURL(url)
+  worker.onmessage=({data:{key,bitmap}})=>{
+   busy=false
+   if(pending?.key===key&&!frame&&!drag?.moved&&!wheelTimer){
+    c.getContext("2d").drawImage(bitmap,0,0)
+    stable?.bitmap.close()
+    stable={bitmap,x,y,s,revision,mode}
+    pending=null
+    schedule()
+   }else{
+    bitmap.close()
+    if(!frame)submit()
+   }
+  }
+  worker.onerror=()=>{worker.terminate();worker=null;busy=false;pending=null;last=null;request()}
+ }catch{worker=null}
+}
+function submit(){
+ if(!pending||busy)return
+ busy=true
+ worker.postMessage(pending)
+}
+let layers=null,panCache=null,wheelTimer=0,last=null,revision=0
+function surface(w,h){
+ const layer=document.createElement("canvas")
+ layer.width=w;layer.height=h
+ return layer
+}
+function current(){
+ if(mode==="before")return st.source?.base??st.base
+ if(mode==="slim")return st.mini??=sample(unpack(st.slim))
+ return st.live
+}
+function prepare(editing=false){
+ if(!editing&&(!last||drag||wheelTimer||frame||mode!=="edit"))return
+ const [w,h]=[c.width,c.height],d=w/c.clientWidth
+ if(!layers){
+  const i=st.live.findIndex(q=>q.id===id)
+  const f=Math.min(1,Math.sqrt(180000/(w*h))),fw=Math.round(w*f),fh=Math.round(h*f)
+  const back=surface(fw,fh),front=surface(fw,fh),ink=surface(fw,fh)
+  renderGS(back,false,x,y,s*d*f,st.live.slice(i+1))
+  renderGS(front,false,x,y,s*d*f,st.live.slice(0,i),true)
+  layers={back,front,ink,i,f}
+ }
+
+}
+let idle=0
+function schedule(){
+ clearTimeout(idle)
+ idle=setTimeout(prepare,80)
+}
+function invalidate(){
+ layers=null;panCache=null;last=null;pending=null
+ stable?.bitmap.close();stable=null
+}
+function display(d){
+ const w=c.width,h=c.height,screen=c.getContext("2d")
+ if((drag?.moved&&(drag.handle>=0||drag.move))||adjusting){
+  pending=null
+  if(!layers)prepare(true)
+  const {back,front,ink,i,f}=layers
+  renderGS(ink,false,x,y,s*d*f,[st.live[i]],true)
+  for(const layer of [back,ink,front])screen.drawImage(layer,0,0,w,h)
+  last=null
+  return
+ }
+ const moving=drag?.moved||wheelTimer
+ const key=[x,y,s,w,h,st.key,mode,revision].join(",")
+ if(!moving&&last===key){submit();schedule();return}
+ pending=null
+ if(!moving&&!worker){
+  renderGS(c,false,x,y,s*d,current())
+  last=key
+  schedule();return
+ }
+ if(!panCache){
+  panCache=surface(512,512)
+  renderGS(panCache,false,512,512,.5,current())
+ }
+ screen.fillStyle="white";screen.fillRect(0,0,w,h)
+ screen.drawImage(panCache,w/2-x*s*d,h/2-y*s*d,1024*s*d,1024*s*d)
+ if(stable&&stable.revision===revision&&stable.mode===mode){
+  const scale=s/stable.s
+  screen.drawImage(stable.bitmap,w/2+(stable.x-x)*s*d-w*scale/2,h/2+(stable.y-y)*s*d-h*scale/2,w*scale,h*scale)
+ }
+ if(moving){last=null;layers=null;return}
+ last=key
+ const P=mode==="before"?(st.source?.original??st.original):mode==="slim"?unpack(st.slim):st.P
+ pending={key,P,w,h,x,y,s:s*d}
+ submit()
+}
+function changeMode(m){
+ if(m!==mode)invalidate()
+ mode=m
+ for(const name of ["before","slim"])el(name).setAttribute("aria-pressed",mode===name)
+ request()
+}
+function request(){if(!frame)frame=requestAnimationFrame(paint)}
+function resize(){
+ const d=Math.min(devicePixelRatio,2)
+ if(c.width===Math.round(c.clientWidth*d)&&c.height===Math.round(c.clientHeight*d))return
+ invalidate()
+ c.width=Math.round(c.clientWidth*d);c.height=Math.round(c.clientHeight*d)
+ o.width=c.width;o.height=c.height
+ request()
+}
+function focusBox([cx,cy,w,h]){
+ layers=null
+ x=cx;y=cy;s=Math.min(c.clientWidth/w,c.clientHeight/h);request()
+}
+function eye(){focusBox([...st.eye,320,190])}
+function select(n){
+ layers=null
+ id=st.id=Math.max(0,Math.min(st.P.length/28-1,Math.round(n)))
+ changeMode("edit");sync()
+}
+function sync(){
+ const p=sel()
+ el("id").value=id
+ el("color").value="#"+[...p.slice(20,23)].map(v=>Math.round(v*255).toString(16).padStart(2,"0")).join("")
+ controls.forEach((key,i)=>{
+  const v=p[fields[i]]
+  el(key).value=v;el(key).nextElementSibling.value=v.toFixed(3)
+ })
+ el("info").textContent="10 个控制点 · 深度 "+p[27].toFixed(5)
+ el("hide").textContent=st.hidden.has(id)?"显示此笔":"隐藏此笔"
+ el("undo").disabled=!st.undo.length
+ el("size").textContent=st.P.length/28+" 条曲线　/　"+(st.P.byteLength/1024).toFixed(1)+" KiB"
+}
+function choose(k){
+ invalidate();el("part").value="-1";el("handles").checked=true
+ if(!states.has(k)){
+  const r=records[k],P=new Float32Array(Uint8Array.from(atob(r.data),c=>c.charCodeAt(0)).buffer)
+  const slim=pack(new Float32Array(r.keep.flatMap(i=>Array.from(P.subarray(i*28,i*28+28)))))
+  states.set(k,{...r,P,slim,id:r.ink,base:sample(P.slice()),key:k,original:P.slice(),hidden:new Map(),undo:[]})
+ }
+ st=states.get(k)
+ st.live??=st.base.slice()
+ el("clean").disabled=!st.cut?.length
+ for(const key of ["white","ink","compact","slim","eyes","eye","eight"])el(key).disabled=!st.slim
+ select(st.id)
+ if(st.slim)eye();else focusBox([512,512,1024,1024])
+}
+function point(i){
+ const p=sel()
+ return [(512.5+p[2*i]*512-x)*s+o.clientWidth/2,(512.5+p[2*i+1]*512-y)*s+o.clientHeight/2]
+}
+function paint(){
+ frame=0
+ const d=c.width/c.clientWidth
+ display(d)
+ el("zoom").value=Math.round(s*100)+"%"
+ el("tag").textContent=mode==="before"?"原版 · 只读":mode==="slim"?"精简版 · "+st.mini.length+" 条 · "+(st.slim.byteLength/1024).toFixed(1)+" KiB":"编辑中 · #"+id+(st.hidden.has(id)?" 已隐藏":"")
+ ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,o.width,o.height)
+ if(mode!=="edit"||!el("handles").checked||st.hidden.has(id))return
+ const part=+el("part").value,start=part<0?0:3*part,end=part<0?9:start+3
+ ctx.beginPath()
+ for(let i=start;i<=end;i+=3){
+  ctx.moveTo(...point(i))
+  if(i>start)ctx.lineTo(...point(i-1))
+  ctx.moveTo(...point(i))
+  if(i<end)ctx.lineTo(...point(i+1))
+ }
+ ctx.setLineDash([4,3]);ctx.lineWidth=1;ctx.strokeStyle="#117da9";ctx.stroke();ctx.setLineDash([])
+ ctx.beginPath();ctx.moveTo(...point(start))
+ for(let i=start+1;i<=end;i+=3)ctx.bezierCurveTo(...point(i),...point(i+1),...point(i+2))
+ ctx.lineWidth=2;ctx.strokeStyle="#eb513c";ctx.stroke()
+ for(let i=start;i<=end;i++){
+  ctx.beginPath();ctx.arc(...point(i),i%3?4:5,0,Math.PI*2)
+  ctx.fillStyle=i%3?"#118dad":"#ec503c";ctx.fill()
+  ctx.strokeStyle="white";ctx.lineWidth=1.3;ctx.stroke()
+ }
+}
+function checkpoint(){
+ st.undo.push({id,p:sel().slice(),hidden:st.hidden.get(id)})
+ if(st.undo.length>80)st.undo.shift()
+ changeMode("edit")
+}
+function refresh(){
+ revision++;panCache=null
+ const replacement=sample(sel())[0]
+ replacement.id=id
+ st.live[st.live.findIndex(q=>q.id===id)]=replacement
+ sync();request()
+}
+function show(){
+ if(st.hidden.has(id)){sel().set(st.hidden.get(id),23);st.hidden.delete(id)}
+}
+el("hide").onclick=()=>{
+ checkpoint()
+ if(st.hidden.has(id))show()
+ else{st.hidden.set(id,sel().slice(23,26));sel().fill(0,23,26)}
+ el("handles").checked=false;refresh()
+}
+el("reset").onclick=()=>{
+ checkpoint();st.hidden.delete(id);sel().set(st.original.subarray(28*id,28*id+28));refresh()
+}
+el("undo").onclick=()=>{
+ const prev=st.undo.pop()
+ if(!prev)return
+ select(prev.id)
+ sel().set(prev.p)
+ if(prev.hidden)st.hidden.set(id,prev.hidden);else st.hidden.delete(id)
+ refresh()
+}
+let adjusting=false
+for(const key of [...controls,"color"]){
+ const slider=el(key)
+ if(key!=="color"){
+  slider.onpointerdown=()=>{adjusting=true;changeMode("edit")}
+  slider.onpointerup=slider.onpointercancel=slider.onlostpointercapture=()=>{adjusting=false;request()}
+ }
+ slider.oninput=()=>{
+  if(!slider.dirty){checkpoint();slider.dirty=true}
+  show()
+  if(key==="color")sel().set(slider.value.slice(1).match(/../g).map(v=>parseInt(v,16)/255),20)
+  else sel()[fields[controls.indexOf(key)]]=+slider.value
+  refresh()
+ }
+ slider.onchange=slider.onblur=()=>slider.dirty=false
+}
+function pick(px,py){
+ const a=Math.floor(x+(px-o.clientWidth/2)/s),b=Math.floor(y+(py-o.clientHeight/2)/s)
+ if(a<0||a>1023||b<0||b>1023)return
+ let best=.0001,winner
+ for(const {curve,pixels,effect} of contributions(st.live,a-3,b-3,7,7)){
+  let score=0
+  pixels.forEach((q,i)=>score+=effect[i]/(1+(q%7-3)**2+(Math.floor(q/7)-3)**2))
+  if(score>best){best=score;winner=curve.id}
+ }
+ if(winner!==undefined){select(winner);el("handles").checked=true}
+ else hint("此处没有明显笔迹，可用编号选择被遮挡的曲线")
+}
+o.onpointerdown=e=>{
+ o.setPointerCapture(e.pointerId)
+ let handle=-1
+ if(mode==="edit"&&el("handles").checked&&!st.hidden.has(id)){
+  let nearest=10
+  for(let i=0;i<10;i++){
+   const part=+el("part").value
+   if(part>=0&&(i<3*part||i>3*part+3))continue
+   const [a,b]=point(i),r=Math.hypot(e.offsetX-a,e.offsetY-b)
+   if(r<nearest){nearest=r;handle=i}
+  }
+ }
+ drag={px:e.clientX,py:e.clientY,handle,moved:false,p:sel().slice(),x,y,move:mode==="edit"&&el("move").checked}
+}
+o.onpointermove=e=>{
+ if(!drag||!o.hasPointerCapture(e.pointerId))return
+ const dx=e.clientX-drag.px,dy=e.clientY-drag.py
+ if(!drag.moved&&Math.hypot(dx,dy)<2)return
+ if(drag.move||drag.handle>=0){
+  if(!drag.moved)checkpoint()
+  for(let i=0;i<20;i++)if(drag.move||(i>>1)===drag.handle)sel()[i]=drag.p[i]+(i%2?dy:dx)/(s*512)
+  refresh()
+ }else{layers=null;x=drag.x-dx/s;y=drag.y-dy/s;request()}
+ drag.moved=true
+}
+o.onpointerup=e=>{
+ if(drag&&!drag.moved&&drag.handle<0&&mode==="edit")pick(e.offsetX,e.offsetY)
+ drag=null;request()
+}
+o.onpointercancel=()=>{drag=null;request()}
+function zoom(f,a=0,b=0){
+ layers=null
+ const next=Math.max(.05,Math.min(64,s*f))
+ x+=a*(1/s-1/next);y+=b*(1/s-1/next);s=next;request()
+}
+o.onwheel=e=>{e.preventDefault();clearTimeout(wheelTimer);wheelTimer=setTimeout(()=>{wheelTimer=0;request()},100);zoom(Math.exp(-e.deltaY*.0015),e.offsetX-o.clientWidth/2,e.offsetY-o.clientHeight/2)}
+el("part").onchange=()=>{el("handles").checked=true;changeMode("edit")}
+el("clean").onclick=()=>{
+ const view=[x,y,s],key=st.key+"-clean"
+ if(!states.has(key)){
+  const filtered=st.original.slice(),data=[]
+  for(const n of st.cut)filtered[Math.floor(n/3)*28+23+n%3]=0
+  for(let i=0;i<filtered.length;i+=28)if(filtered[i+23]||filtered[i+24]||filtered[i+25])data.push(...filtered.subarray(i,i+28))
+  const P=new Float32Array(data)
+  states.set(key,{P,original:P.slice(),key,source:st,base:sample(P.slice()),hidden:new Map(),undo:[],id:0})
+  el("art").add(new Option(st.key+" · 清理版",key))
+ }
+ const count=st.cut.length
+ el("art").value=key;choose(key);[x,y,s]=view
+ el("handles").checked=false
+ hint("从原稿筛去 "+count+" 段，清理版可独立保存。点「对照原版」比较，或从左上角切回原稿。")
+}
+el("plus").onclick=()=>zoom(1.5)
+el("minus").onclick=()=>zoom(1/1.5)
+el("eye").onclick=eye
+el("eight").onclick=()=>{layers=null;[x,y]=st.eye;s=8;request()}
+el("eyes").onclick=()=>focusBox(zoomEyes[st.key])
+el("full").onclick=()=>focusBox([512,512,1024,1024])
+el("handles").onchange=()=>{changeMode("edit")}
+el("move").onchange=()=>{changeMode("edit")}
+el("prev").onclick=()=>select(id-1)
+el("next").onclick=()=>select(id+1)
+el("id").onchange=e=>select(+e.target.value)
+for(const key of ["ink","white"])el(key).onclick=()=>{el("handles").checked=true;select(st[key]);eye()}
+for(const m of ["before","slim"])el(m).onclick=()=>changeMode(mode===m?"edit":m)
+function download(data,name){
+ const a=document.createElement("a")
+ a.href=URL.createObjectURL(new Blob([data]));a.download=name;a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+}
+el("save").onclick=()=>download(st.P,st.key+".bin")
+el("compact").onclick=()=>download(st.slim,st.key+"-compact.bgs")
+el("pack").onclick=()=>{try{download(pack(st.P),st.key+".bgs")}catch(err){hint(err.message)}}
+el("png").onclick=()=>{
+ const out=document.createElement("canvas"),name=st.key+"-"+mode+".png"
+ out.width=out.height=4096
+ renderGS(out,false,512,512,4,current())
+ out.toBlob(b=>download(b,name))
+}
+el("open").onchange=async e=>{
+ const file=e.target.files[0]
+ if(!file)return
+ e.target.value=""
+ try{
+  if(file.size>112*4096||!file.size)throw Error("仅支持 1 至 4096 条曲线")
+  const buf=await file.arrayBuffer()
+  const P=file.name.toLowerCase().endsWith(".bgs")?unpack(buf):new Float32Array(buf)
+  if(P.length%28||P.length>4096*28||P.some((v,i)=>!Number.isFinite(v)||(i%28<20?Math.abs(v)>32:v<0||v>(i%28===26?16:1))))throw Error("参数范围或文件长度错误")
+  const key="local-"+states.size
+  states.set(key,{P,original:P.slice(),key,base:sample(P.slice()),hidden:new Map(),undo:[],id:0})
+  el("art").add(new Option(file.name,key));el("art").value=key;choose(key)
+  hint("已打开本地文件，原版对照为导入时的状态")
+ }catch(err){hint("打开失败 · "+err.message)}
+}
+for(const k of ["8755417","8659492","9246148"])el("art").add(new Option(k,k))
+el("art").onchange=e=>choose(e.target.value)
+new ResizeObserver(resize).observe(el("work"))
+resize();choose(el("art").value)
+</script></html>
